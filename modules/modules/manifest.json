@@ -1,10 +1,10 @@
 {
   "files": [
     "discord_modules.node",
-    "ebc371a1973982\\2\\discord_game_sdk_x86.dll",
-    "ebc371a1973982\\2\\discord_game_sdk_x64.dll",
-    "ebc371a1973982\\discord_aegis_x86.dll",
-    "ebc371a1973982\\discord_aegis_x64.dll",
+    "909ec6edd8300f\\2\\discord_game_sdk_x86.dll",
+    "909ec6edd8300f\\2\\discord_game_sdk_x64.dll",
+    "909ec6edd8300f\\discord_aegis_x86.dll",
+    "909ec6edd8300f\\discord_aegis_x64.dll",
     "package.json",
     "index.js",
     "manifest.json"

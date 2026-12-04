@@ -2,5 +2,5 @@
   "releaseChannel": "development",
   "sentryDist": "development-win-x64",
   "sentryRelease": "discord-desktop-7e489fe2c96daab66e63349d6b6a78b881085b74",
-  "version": "1.0.1045"
+  "version": "1.0.1046"
 }

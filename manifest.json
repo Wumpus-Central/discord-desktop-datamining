@@ -1,194 +1,50 @@
 {
   "modules": {
-    "discord_game_utils": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "8588cea2a4d32d1258b28af9eb3825523187c3eda23637901cc0767c5afd0683",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_game_utils/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "cec764f0d3e0a982dd83e08e9e22e5dd36719ce87e4e81d677861807b00c3ee9",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_game_utils/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_rpc": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "ff890931ec2ac04c8e9197df6a6f065a6d936b12526877882909cfaa1e65f8e5",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_rpc/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "ea6283021b10c4115d31fce5db4a752ad6b14293807e05ec74c4c44f9258fd65",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_rpc/1/from/1.0.1042/1"
-        }
-      ]
-    },
     "discord_voice": {
       "full": {
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "955bab7ac3bc51152cf261310f1fef0d43424ed237b74b25f8f95c8c4ce935f4",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_voice/1/full.distro"
+        "package_sha256": "c385c6043365b6fa8fed42d35b882398a3d00068e82f11a93b0fa16710ab9ac3",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_voice/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "7b8a9c14bac9dc262cb0c2ad5771cfaa3473fc1fc8727c720c6d99a85762950f",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_voice/1/from/1.0.1042/1"
+          "package_sha256": "56989607eb18a57cd781c0e09e9ffe4dcf34728d39db240a1ab456484e31ac3c",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_voice/1/from/1.0.1043/1"
         }
       ]
     },
-    "discord_desktop_overlay": {
+    "discord_game_utils": {
       "full": {
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "78ddc2b95793ffd3a642d9aceb0cb48082d58e6e771a7b017832f4d94ed1669d",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_desktop_overlay/1/full.distro"
+        "package_sha256": "6085c62bcf424541794a9fc39adb7d2502506cd6f32505e1a02a663d6eaa051e",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_game_utils/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "3b8f82ad8dbee3468487fbb39b38583ef9ce68c6b14fc8468916a732282e8692",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_desktop_overlay/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_notifications": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "8d17b3c3cdc3a00f64bb75d271c3b31315fc9b867a7f4b15b7d086729d540184",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_notifications/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "9f64024535ab0d82f60af4583d657e06f41f356b79a132ad80bdca21f4ed87f4",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_notifications/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_krisp": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "1c9efc1774f8a3c527d18da7cb35fb798a292932ee72bc0b02f5a56212e61e60",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_krisp/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "468d8bbea5bdfe11b5cfbdfa8e169167e361c8ee3374b53d5340c5bc456f0d94",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_krisp/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_media": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "85fdca63cd0bc4eb93e2ca88e846575f52c585ba244e06f2d7a10cd04116ecf6",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_media/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "04a489823f754f7ea8f15358d94b51f505b280a529739b6b18ec9aa6950e5762",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_media/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_dispatch": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "f87236675e77caabe0e8d73b220a8add2bdac14a5e1e6867a3d3df74fd724e26",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_dispatch/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "4bb56da30a6a2b651e88273394fd8b65794be784aa1cd7bc958dcbcc146daded",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_dispatch/1/from/1.0.1042/1"
+          "package_sha256": "eb8364c9166072e862caaeee1a5d5dd27af64d0514ac1dede7da1a8b54bc130d",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_game_utils/1/from/1.0.1043/1"
         }
       ]
     },
@@ -197,118 +53,46 @@
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "bb615993f17164a53362b9ed134b410f21bf9863851dbf2397abcb02258e3bf4",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_clips/1/full.distro"
+        "package_sha256": "4869ecee24ba6f77243ca8010a941e11e7eceb4b48acb3e3ac023003963a0008",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_clips/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "4df8a637ca170dd90727f7da24444b604b427e61e99a84856c8916f26f56b2c1",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_clips/1/from/1.0.1042/1"
+          "package_sha256": "66d8c42978e3f51f89b6c2ad29b3c8fd13cc7ff52ad0209de6fcbb9f5adb8c7b",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_clips/1/from/1.0.1043/1"
         }
       ]
     },
-    "discord_zstd": {
+    "discord_media": {
       "full": {
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "e78478b33a056979058fa8138b2b208341f7a6e097b35d9f94a283df1c90f2f1",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_zstd/1/full.distro"
+        "package_sha256": "4732cbf94584fb11886ab8128e5cc0452e6a0d17353574471e4b1a8a047014a9",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_media/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "d1df2d85c266eeb7970decc46095946a473b00abdaf15829a9a17553e5b80aff",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_zstd/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_sysimg": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "044d725f0f4a88545f2d81ac187e052c273260f40acd8ab9b9e2ad76acfe325f",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_sysimg/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "eced539e919f5e8af6c25e1610fd6a4762a49192304fd6b5b1a02f2c6dd8e62e",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_sysimg/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_cloudsync": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "b4a05f3a0a5203d5e768dd9608514113e69955375748a5abf0fa830780c03524",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_cloudsync/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "1106d20a92121963ef35760a2cb0f6ee563f2367d1f178ff5c8f398d967b6332",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_cloudsync/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_modules": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "9ef70df051dd64b60505ae8bd50e544ab961a2fed3d776eddda530e6ab81cbcc",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_modules/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "448628185d689fd4b2329b5ddd4ae5bb48bac63ace3b6c181d4f901cac44ca46",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_modules/1/from/1.0.1042/1"
+          "package_sha256": "8ffce691bddb506a78a1c65a4f4c8baff2d0cb7c3c7f65615278d2c62f6bd2d3",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_media/1/from/1.0.1043/1"
         }
       ]
     },
@@ -317,166 +101,70 @@
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "ba8339fee1a43a1145fcdd766e773174579333f620524e5b5b50ca5a09fda7eb",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_hook/1/full.distro"
+        "package_sha256": "88927d4a1638fd74b49bbe12ed73a708d8da9ac40a87b6e42175c55b77158977",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_hook/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "1b466e044beb62f5fff23bd20cb330309024992192f631037be6e7bac4765309",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_hook/1/from/1.0.1042/1"
+          "package_sha256": "7dd785cbd44b82c1486884a50bd4db27f547e3858d453cff1a5165b9a8d7e87c",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_hook/1/from/1.0.1043/1"
         }
       ]
     },
-    "discord_premap": {
+    "discord_rpc": {
       "full": {
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "58ccf029c6b6dc911dcba1d0a12027be4223dc6ff4a91b0209fd62c388078973",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_premap/1/full.distro"
+        "package_sha256": "ff890931ec2ac04c8e9197df6a6f065a6d936b12526877882909cfaa1e65f8e5",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_rpc/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "fbc91ae1d6d5b09935ec8705cf4906433fe5a5f7631b39946539fe005e56d6ba",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_premap/1/from/1.0.1042/1"
+          "package_sha256": "ea6283021b10c4115d31fce5db4a752ad6b14293807e05ec74c4c44f9258fd65",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_rpc/1/from/1.0.1043/1"
         }
       ]
     },
-    "discord_overlay2": {
+    "discord_notifications": {
       "full": {
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "45a7575e62e6e3b79c549a5d9ac467f32ed22c0d70b437e3f8278824e4a4c46d",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_overlay2/1/full.distro"
+        "package_sha256": "8d17b3c3cdc3a00f64bb75d271c3b31315fc9b867a7f4b15b7d086729d540184",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_notifications/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "44dd2a4c55acd7d01988af3c1a7d94316180acd3285ce2a28d5b51f0d503dfcc",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_overlay2/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_erlpack": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "a09edb65b82f02acd16caee108954a289a8dc45b83aa6d4aa4236baf48ef34a0",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_erlpack/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "5f537562693b1bd6a28d5dd9e8a86c3a2fbf372b5bce940c5201ab677decff7e",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_erlpack/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_spellcheck": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "de6cbabda5d87170241e4ece02aee7c8b49792a138faa442fade560e33a845ba",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_spellcheck/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "3bc790b50c06378666f2605ef18207a81633c626747b0fe517e7662d96cbe2b4",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_spellcheck/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_ndi": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "c467c9cf4cdbcc8df0eba20d2804646d2c7dda8574be16bf099079e29ac98c9b",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_ndi/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "426d43b857fea241843b9c4f87b9d6af90767cc0f5682508ca4e4eb7102964cb",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_ndi/1/from/1.0.1042/1"
-        }
-      ]
-    },
-    "discord_desktop_core": {
-      "full": {
-        "host_version": [
-          1,
-          0,
-          1043
-        ],
-        "module_version": 1,
-        "package_sha256": "1f742bda9b58e14d2abdae2131c47e695e5e21fa0c5c12497f60265febce54b6",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_desktop_core/1/full.distro"
-      },
-      "deltas": [
-        {
-          "host_version": [
-            1,
-            0,
-            1042
-          ],
-          "module_version": 1,
-          "package_sha256": "2200b1085e35c00e5dd89aea078e330767e315b164651d2494fbfc6983b51738",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_desktop_core/1/from/1.0.1042/1"
+          "package_sha256": "9f64024535ab0d82f60af4583d657e06f41f356b79a132ad80bdca21f4ed87f4",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_notifications/1/from/1.0.1043/1"
         }
       ]
     },
@@ -485,22 +173,334 @@
         "host_version": [
           1,
           0,
-          1043
+          1044
         ],
         "module_version": 1,
-        "package_sha256": "01cf55fd699123fa2099b0ec3a449af3658640edec3665799f810f721cc5f006",
-        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_utils/1/full.distro"
+        "package_sha256": "87b353ad3b9aba2eba65b9bf95abbaf9b1196233aee1ea23e3478ea5b129f76c",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_utils/1/full.distro"
       },
       "deltas": [
         {
           "host_version": [
             1,
             0,
-            1042
+            1043
           ],
           "module_version": 1,
-          "package_sha256": "bcce472046e9949d846e986b6a18b200c274e394bf8da7c70d64280bbbf26323",
-          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/discord_utils/1/from/1.0.1042/1"
+          "package_sha256": "52be6162f0b3062c9241f8b213f9472abd4cf801e1d4a3a470968c7c1136cf42",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_utils/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_spellcheck": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "bc11797a8cd93e186a9d4731292423c28c6c1ac2be74e30011c4a36371b922c0",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_spellcheck/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "fa44d3b68f0e3a27589a6729cb09f0ae9c58b7a5b267f92fd2fd539d98e57e2c",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_spellcheck/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_ndi": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "3f233ccf886f995665f7d04b4920b278667dfe188d44786d799de1f3d35cbadf",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_ndi/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "3f0f7fa79747057fbd8b9cd79fb3f81404866e4dd2bab408321b07bc5d2c746a",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_ndi/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_sysimg": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "57e624ddda0cabbaa2b3e9d6bcf6108f07498d3701351ed319d1919effbea620",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_sysimg/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "44a97998261ff37139196a2fac22c1fcf13b7f4a1f6111ebaa5d34144325a585",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_sysimg/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_cloudsync": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "60ef3228bb534b7fd5d79860ced8245fa8315d27021973b38fd81dfbfa6b0543",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_cloudsync/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "b74e904815c43cfe3c30af139013511893a59259b2d94e18631ba8d23c30a141",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_cloudsync/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_overlay2": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "27c681ea45f35f85162071a6f02af718a74febec3f6729653273354dc9e9bd08",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_overlay2/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "16583457e2eb3c2d8e26dee9c8cee46910d198260e48fd3a11084539defcae15",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_overlay2/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_erlpack": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "a3aeb3e11abb9932177e3b690ae596ba9eefe46c47830f4c9879b3502af8886f",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_erlpack/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "e089584642c3d18b24cfd3a4528f7bfbdd872bc53cf108c2d0c32f97ef4bc4ca",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_erlpack/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_desktop_core": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "7579e60efe2c77638906ca80419eb80722cc08fd0c1a71db5d230b7bc1805e21",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_desktop_core/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "2816d8941e779ea020ad90fec2dbd633c3dd4ac8371ced735f4eb0113557a47c",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_desktop_core/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_desktop_overlay": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "83b02696b5c653f8f5f79d93b8e4c1d8b6bb980c8ba05c84a14e6c026f0157d6",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_desktop_overlay/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "611000f1b1a73184eb58e90c10b0bfbe3474da1fdeb3e92209da91432653e2d4",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_desktop_overlay/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_krisp": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "6aac68113dc4785f65427813832380dcd0ab4509f536b9cd224b0a38f001731f",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_krisp/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "c87e4033c6b65e775c1e853d9e818b1274fa97d3de92392cd7fb534ce1f356ab",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_krisp/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_dispatch": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "f8d6d86bed6b2df916ac64f1970b98f568d52795741d54e8b9a9b01c8911a66a",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_dispatch/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "f1ec225bc00012e259c7d0a66a6e548e9206807e890f37b082d95ed17309d575",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_dispatch/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_zstd": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "c8878dad6301410e3b33dcb1fb35a879f75c527d6c12557de24e7ca4cb2d5eb6",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_zstd/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "71494ebb09838cadd7312411e8342c53c0b638b1887f7989a8082d94b0b4520c",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_zstd/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_modules": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "274ba4f173a938663d17d5dc86b9d31b8face2b6838b47ab8c1a9dc081a74e86",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_modules/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "4ebd65e77483dcb142eca1d81d634ce2ab5af94d19919a30a7fdfc4d1899be26",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_modules/1/from/1.0.1043/1"
+        }
+      ]
+    },
+    "discord_premap": {
+      "full": {
+        "host_version": [
+          1,
+          0,
+          1044
+        ],
+        "module_version": 1,
+        "package_sha256": "52ef31603945c2b6aa373e7bcb796519d018e23b0445c3823c742f727a7c8287",
+        "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_premap/1/full.distro"
+      },
+      "deltas": [
+        {
+          "host_version": [
+            1,
+            0,
+            1043
+          ],
+          "module_version": 1,
+          "package_sha256": "8c239691d2fda8c013b6ce7b9b36257998ccee2d0cb8afcbd637e0a27891ada9",
+          "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/discord_premap/1/from/1.0.1043/1"
         }
       ]
     }
@@ -509,20 +509,20 @@
     "host_version": [
       1,
       0,
-      1043
+      1044
     ],
-    "package_sha256": "57bd8957f05e68a06cbf349886e11de86c8b3a9645f36c5ddd6d5de9ee1d18a3",
-    "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/full.distro"
+    "package_sha256": "b97e1adcea6fcdf14dea7e711a7af89249963a6f910642b389b975c4237daabc",
+    "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/full.distro"
   },
   "deltas": [
     {
       "host_version": [
         1,
         0,
-        1042
+        1043
       ],
-      "package_sha256": "c12cccffde5dc671b472cdff42f7714d91806a35ce4214ca7e3b636342d0190f",
-      "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1043/from/1.0.1042"
+      "package_sha256": "346bb1fe053d3ac2f50cc2981b8677ee8bfdcfb2c19b37444d26b00b7deec77b",
+      "url": "https://development.dl2.discordapp.net/distro/app/development/win/x64/1.0.1044/from/1.0.1043"
     }
   ],
   "required_modules": [

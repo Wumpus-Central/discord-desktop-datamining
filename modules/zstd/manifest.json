@@ -1,8 +1,3 @@
 {
-  "files": [
-    "discord_zstd.node",
-    "package.json",
-    "index.js",
-    "manifest.json"
-  ]
+  "files": ["discord_zstd.node", "package.json", "index.js", "manifest.json"]
 }

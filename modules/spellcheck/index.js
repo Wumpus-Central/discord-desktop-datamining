@@ -1,4 +1,4 @@
 "use strict";
 module.exports = {
-    cld: require('cld'),
+  cld: require("cld"),
 };

@@ -1,5 +1,5 @@
 :root {
-  --primary-font: 'gg sans', 'Helvetica Neue', Helvetica, Arial, 'Lucida Grande', sans-serif;
+  --primary-font: "gg sans", "Helvetica Neue", Helvetica, Arial, "Lucida Grande", sans-serif;
   --monospace-font: Menlo, Consolas, Monaco, monospace;
   --brand-purple: #5865f2;
   --hint-purple: #bbc0fb;
@@ -43,13 +43,13 @@
 @font-face {
   font-family: gg sans;
   font-weight: 400;
-  src: url('./fonts/ggsans-400-normal.woff2') format('woff2');
+  src: url("./fonts/ggsans-400-normal.woff2") format("woff2");
 }
 
 @font-face {
   font-family: gg sans;
   font-weight: 500;
-  src: url('./fonts/ggsans-500-medium.woff2') format('woff2');
+  src: url("./fonts/ggsans-500-medium.woff2") format("woff2");
 }
 
 * {

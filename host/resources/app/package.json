@@ -1,24 +1,24 @@
 {
-    "name": "discord",
-    "license": "UNLICENSED",
-    "description": "Discord Client for Desktop - Bootstrapper",
-    "main": "bundle.js",
-    "private": true,
-    "scripts": {
-        "eslint": "eslint . --ext .ts,.tsx --color --quiet",
-        "prettier": "prettier --write .",
-        "tsc": "tsc --pretty"
-    },
-    "dependencies": {
-        "@sentry/browser": "10.75.0",
-        "@sentry/electron": "7.20.2",
-        "@sentry/types": "10.75.0",
-        "@types/node": "24.19.2",
-        "@types/request": "^2.48.5",
-        "electron-log": "5.2.0",
-        "request": "2.88.0"
-    },
-    "devDependencies": {
-        "electron": "44.9.3"
-    }
+  "name": "discord",
+  "license": "UNLICENSED",
+  "description": "Discord Client for Desktop - Bootstrapper",
+  "main": "bundle.js",
+  "private": true,
+  "scripts": {
+    "eslint": "eslint . --ext .ts,.tsx --color --quiet",
+    "prettier": "prettier --write .",
+    "tsc": "tsc --pretty"
+  },
+  "dependencies": {
+    "@sentry/browser": "10.75.0",
+    "@sentry/electron": "7.20.2",
+    "@sentry/types": "10.75.0",
+    "@types/node": "24.19.2",
+    "@types/request": "^2.48.5",
+    "electron-log": "5.2.0",
+    "request": "2.88.0"
+  },
+  "devDependencies": {
+    "electron": "44.9.3"
+  }
 }

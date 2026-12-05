@@ -1,8 +1,3 @@
 {
-  "files": [
-    "discord_game_utils.node",
-    "package.json",
-    "index.js",
-    "manifest.json"
-  ]
+  "files": ["discord_game_utils.node", "package.json", "index.js", "manifest.json"]
 }

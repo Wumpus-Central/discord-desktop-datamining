@@ -1,8 +1,3 @@
 {
-  "files": [
-    "discord_cloudsync.node",
-    "package.json",
-    "index.js",
-    "manifest.json"
-  ]
+  "files": ["discord_cloudsync.node", "package.json", "index.js", "manifest.json"]
 }

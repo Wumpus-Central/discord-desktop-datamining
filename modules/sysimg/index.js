@@ -1,4 +1,4 @@
-module.exports = require('./discord_sysimg.node');
+module.exports = require("./discord_sysimg.node");
 
 // HOW TO USE
 //

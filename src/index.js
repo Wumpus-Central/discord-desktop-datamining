@@ -1,4 +1,5 @@
 import download, { _cache, baseOutDir } from './download.js';
+import formatOutput from './format.js';
 import { join } from 'path';
 import { cpSync, writeFileSync, readFileSync, existsSync } from 'fs';
 
@@ -84,6 +85,8 @@ ${Object.keys(versions).filter(x => x !== 'host').sort().map(x => `| ${x} | ${ve
 - [ptb](https://github.com/${repo}/tree/ptb)
 - [canary](https://github.com/${repo}/tree/canary)
 - [development](https://github.com/${repo}/tree/development)`)
+
+formatOutput(baseOutDir);
 
 const hostVersion = manifest.full.host_version.join('.');
 if (!LATEST_ONLY) cpSync(join(baseOutDir, hostVersion), join(baseOutDir, 'latest'), { recursive: true });

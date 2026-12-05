@@ -1,1 +1,12 @@
-{"type":"module","dependencies":{"@electron/asar":"^3.2.3"}}
+{
+  "type": "module",
+  "scripts": {
+    "format": "biome format --write --skip-parse-errors --no-errors-on-unmatched out"
+  },
+  "dependencies": {
+    "@electron/asar": "^3.2.3"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
+  }
+}

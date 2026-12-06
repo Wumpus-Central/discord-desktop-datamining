@@ -10754,6 +10754,15 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           (exports.phoenixExecutable = phoenixExecutable),
           (exports.launcherPhoenixVersion = launcherPhoenixVersion),
           (exports.launcherCapabilityVersion = launcherCapabilityVersion),
+          (exports.launcherCapabilityVersionSync = function (file) {
+            let bytes;
+            try {
+              bytes = fs_1.default.readFileSync(file);
+            } catch {
+              return 0;
+            }
+            return capabilityVersionIn(bytes);
+          }),
           (exports.macOSLauncherBundleVersion = macOSLauncherBundleVersion);
         let child_process_1 = __importDefault(__webpack_require__(35317)),
           fs_1 = __importDefault(__webpack_require__(79896)),
@@ -10807,6 +10816,9 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           } catch {
             return 0;
           }
+          return capabilityVersionIn(bytes);
+        }
+        function capabilityVersionIn(bytes) {
           let prefix = Buffer.from("discord-launcher-capability-version=", "ascii"),
             at = bytes.indexOf(prefix);
           if (at < 0) return 0;
@@ -12163,6 +12175,8 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             let parsed = parseMacOSLauncher(launcher);
             return "bundle" === parsed.kind ? parsed.bundlePath : null;
           }),
+          (exports.quoteWindowsArgument = quoteWindowsArgument),
+          (exports.windowsLauncherRestart = windowsLauncherRestart),
           (exports.relaunchThroughLauncher = relaunchThroughLauncher),
           (exports.classifyUpdaterError = function (error) {
             let message = error instanceof Error ? error.message : "";
@@ -12246,6 +12260,8 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           path_1 = __importDefault(__webpack_require__(16928)),
           process_1 = __importDefault(__webpack_require__(932)),
           analytics = __importStar(__webpack_require__(52996)),
+          distributionSwitch_1 = __webpack_require__(32404),
+          launcherSettings_1 = __webpack_require__(94247),
           instanceOptions = null;
         (exports.MACOS_RELAUNCH_SCRIPT = `trap '' HUP INT TERM
 old_pid=$1
@@ -12426,7 +12442,70 @@ exec /usr/bin/open -n -a "$@"`);
                 ),
               });
         }
+        function quoteWindowsArgument(arg) {
+          if ("" !== arg && !/[\s"]/.test(arg)) return arg;
+          let quoted = '"',
+            backslashes = 0;
+          for (let char of arg) {
+            if ("\\" === char) {
+              backslashes++;
+              continue;
+            }
+            (quoted +=
+              '"' === char
+                ? `${"\\".repeat(2 * backslashes + 1)}"`
+                : `${"\\".repeat(backslashes)}${char}`),
+              (backslashes = 0);
+          }
+          return `${quoted}${"\\".repeat(2 * backslashes)}"`;
+        }
+        function windowsLauncherRestart(rootPath, exeName, args) {
+          if (
+            "win32" !== process_1.default.platform ||
+            null == rootPath ||
+            "" === rootPath ||
+            "app" ===
+              (function (rootPath) {
+                try {
+                  return (0, launcherSettings_1.launcherDistribution)(
+                    fs_1.default.readFileSync(
+                      path_1.default.join(rootPath, launcherSettings_1.LAUNCHER_SETTINGS_FILE),
+                      "utf8",
+                    ),
+                  );
+                } catch {
+                  return "app";
+                }
+              })(rootPath)
+          )
+            return null;
+          let executable = path_1.default.join(rootPath, exeName),
+            version = (0, distributionSwitch_1.launcherCapabilityVersionSync)(executable);
+          if (version < 1)
+            return (
+              console.warn(
+                `The root launcher is capability version ${version}, and restarting through it needs 1`,
+              ),
+              null
+            );
+          let restartArgs = ["--processStartAndWait", exeName];
+          return (
+            args.length > 0 &&
+              restartArgs.push("--process-start-args", args.map(quoteWindowsArgument).join(" ")),
+            { executable, args: restartArgs }
+          );
+        }
         function relaunchThroughLauncher(updater) {
+          let windows = windowsLauncherRestart(
+            updater?.rootPath,
+            path_1.default.basename(process_1.default.execPath),
+            process_1.default.argv.slice(1),
+          );
+          if (null != windows)
+            return void electron_1.app.relaunch({
+              execPath: windows.executable,
+              args: windows.args,
+            });
           if ("darwin" === process_1.default.platform && updater?.valid)
             try {
               let launcher = updater._handleSyncResponse(
@@ -12792,13 +12871,23 @@ exec /usr/bin/open -n -a "$@"`);
                 console.log(
                   `Started hosted updater from ${path_1.default.resolve(process_1.default.execPath)} to ${this.committedHostVersion.join(".")}`,
                 );
-            } else
-              electron_1.app.once("will-quit", () => {
-                child_process_1.default.spawn(hostExePath, [], { detached: !0, stdio: "inherit" });
-              }),
+            } else {
+              let launcher =
+                "win" === platform
+                  ? windowsLauncherRestart(this.rootPath, path_1.default.basename(hostExePath), [])
+                  : null;
+              null != launcher
+                ? electron_1.app.relaunch({ execPath: launcher.executable, args: launcher.args })
+                : electron_1.app.once("will-quit", () => {
+                    child_process_1.default.spawn(hostExePath, [], {
+                      detached: !0,
+                      stdio: "inherit",
+                    });
+                  }),
                 console.log(
-                  `Will Restart from ${path_1.default.resolve(process_1.default.execPath)} to ${path_1.default.resolve(hostExePath)}`,
+                  `Will Restart from ${path_1.default.resolve(process_1.default.execPath)} to ${null != launcher ? `${launcher.executable} for ` : ""}${path_1.default.resolve(hostExePath)}`,
                 );
+            }
             try {
               let userDataPath = __webpack_require__(17424).getUserData();
               if (null !== userDataPath) {
@@ -20091,7 +20180,7 @@ exec /usr/bin/open -n -a "$@"`);
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "f9c37914-d9ce-5c05-9f2d-6b96336ed24e"));
+      (e._sentryDebugIds[n] = "0d619d46-346c-58aa-9544-bd37eb651442"));
   } catch (e) {}
 })();
-//# debugId=f9c37914-d9ce-5c05-9f2d-6b96336ed24e
+//# debugId=0d619d46-346c-58aa-9544-bd37eb651442

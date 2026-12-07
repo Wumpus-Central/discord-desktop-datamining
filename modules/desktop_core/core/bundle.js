@@ -6950,7 +6950,7 @@
           fs_1 = __importDefault(__webpack_require__(79896)),
           path_1 = __importDefault(__webpack_require__(16928)),
           url_1 = __importDefault(__webpack_require__(87016)),
-          Backoff_1 = __importDefault(__webpack_require__(55072)),
+          Backoff_1 = __importDefault(__webpack_require__(15880)),
           backgroundLaunch_1 = __webpack_require__(38733),
           securityUtils_1 = __webpack_require__(13711),
           updater_1 = __webpack_require__(98713),
@@ -7801,6 +7801,73 @@
             }
           });
       },
+      15880(__unused_rspack_module, exports) {
+        "use strict";
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.default = class {
+            min;
+            max;
+            jitter;
+            _current;
+            _timeoutId;
+            _callback;
+            _fails = 0;
+            constructor(min = 500, max = null, jitter = !0) {
+              if (min <= 0)
+                throw Error(
+                  "Backoff min value must be greater than zero or backoff will never back-off.",
+                );
+              (this.min = min),
+                (this.max = null != max ? max : 10 * min),
+                (this.jitter = jitter),
+                (this._current = min);
+            }
+            get fails() {
+              return this._fails;
+            }
+            get current() {
+              return this._current;
+            }
+            get pending() {
+              return null != this._timeoutId;
+            }
+            succeed() {
+              this.cancel(), (this._fails = 0), (this._current = this.min);
+            }
+            fail(callback, minDelayMs) {
+              this._fails += 1;
+              let delay = 2 * this._current;
+              this.jitter && (delay *= Math.random()),
+                (this._current = Math.min(this._current + delay, this.max));
+              let scheduledDelay =
+                null != minDelayMs && minDelayMs > this._current ? minDelayMs : this._current;
+              if (null != callback) {
+                if (null != this._timeoutId)
+                  if (this._callback !== callback) throw Error("callback already pending");
+                  else this.cancel();
+                (this._callback = callback),
+                  (this._timeoutId = setTimeout(() => {
+                    try {
+                      null != callback && callback();
+                    } finally {
+                      this.cancel();
+                    }
+                  }, scheduledDelay));
+              }
+              return scheduledDelay;
+            }
+            failAsync(minDelayMs) {
+              return new Promise((resolve) => {
+                this.fail(() => resolve(), minDelayMs);
+              });
+            }
+            cancel() {
+              (this._callback = null),
+                null != this._timeoutId &&
+                  (clearTimeout(this._timeoutId), (this._timeoutId = null));
+            }
+          });
+      },
       91796(__unused_rspack_module, exports) {
         "use strict";
         var DeviceType, DeviceType1;
@@ -8094,7 +8161,7 @@
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }), (exports.ntpClock = void 0);
         let node_dgram_1 = __importDefault(__webpack_require__(41314)),
-          Backoff_1 = __importDefault(__webpack_require__(55072)),
+          Backoff_1 = __importDefault(__webpack_require__(15880)),
           logger_1 = __webpack_require__(51556),
           ntpProtocol_1 = __webpack_require__(106),
           ntpLogger = logger_1.logger.createLogger("ntp_clock");
@@ -9501,60 +9568,6 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
               this.pendingMaximize &&
                 !this.window.isDestroyed() &&
                 ((this.pendingMaximize = !1), this.window.maximize());
-            }
-          });
-      },
-      55072(__unused_rspack_module, exports) {
-        "use strict";
-        Object.defineProperty(exports, "__esModule", { value: !0 }),
-          (exports.default = class {
-            min;
-            max;
-            jitter;
-            _current;
-            _timeoutId;
-            _fails;
-            constructor(min = 500, max = null, jitter = !0) {
-              (this.min = min),
-                (this.max = null != max ? max : 10 * min),
-                (this.jitter = jitter),
-                (this._current = min),
-                (this._timeoutId = null),
-                (this._fails = 0);
-            }
-            get fails() {
-              return this._fails;
-            }
-            get current() {
-              return this._current;
-            }
-            get pending() {
-              return null != this._timeoutId;
-            }
-            succeed() {
-              this.cancel(), (this._fails = 0), (this._current = this.min);
-            }
-            fail(callback) {
-              this._fails += 1;
-              let delay = 2 * this._current;
-              if (
-                (this.jitter && (delay *= Math.random()),
-                (this._current = Math.min(this._current + delay, this.max)),
-                null != callback)
-              ) {
-                if (null != this._timeoutId) throw Error("callback already pending");
-                this._timeoutId = setTimeout(() => {
-                  try {
-                    null != callback && callback();
-                  } finally {
-                    this._timeoutId = null;
-                  }
-                }, this._current);
-              }
-              return this._current;
-            }
-            cancel() {
-              null != this._timeoutId && (clearTimeout(this._timeoutId), (this._timeoutId = null));
             }
           });
       },
@@ -20180,7 +20193,7 @@ exec /usr/bin/open -n -a "$@"`);
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "0d619d46-346c-58aa-9544-bd37eb651442"));
+      (e._sentryDebugIds[n] = "cd224640-5a42-539e-b6c1-0d549d10c2f2"));
   } catch (e) {}
 })();
-//# debugId=0d619d46-346c-58aa-9544-bd37eb651442
+//# debugId=cd224640-5a42-539e-b6c1-0d549d10c2f2

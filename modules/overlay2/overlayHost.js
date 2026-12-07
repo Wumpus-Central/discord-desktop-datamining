@@ -57,7 +57,11 @@
             K_ID_V2: "https://family.k-id.com",
             K_ID_FACE_SCAN: "https://age-verification-k-id.privately.swiss",
           }),
-          (exports.WEBAPP_PATHS = { APP: "/app", CONFERENCE_MODE: "/conference-mode" });
+          (exports.WEBAPP_PATHS = {
+            APP: "/app",
+            HOME: "/channels/@me",
+            CONFERENCE_MODE: "/conference-mode",
+          });
       },
       6991(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -10841,7 +10845,7 @@ exec /usr/bin/open -n -a "$@"`,
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "77f47f15-6a22-5fac-957d-174ddeebbe2f"));
+      (e._sentryDebugIds[n] = "192e5008-2e9a-51e8-a7ce-5bae81167704"));
   } catch (e) {}
 })();
-//# debugId=77f47f15-6a22-5fac-957d-174ddeebbe2f
+//# debugId=192e5008-2e9a-51e8-a7ce-5bae81167704

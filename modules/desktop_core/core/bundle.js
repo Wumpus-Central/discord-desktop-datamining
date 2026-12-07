@@ -86,7 +86,11 @@
             K_ID_V2: "https://family.k-id.com",
             K_ID_FACE_SCAN: "https://age-verification-k-id.privately.swiss",
           }),
-          (exports.WEBAPP_PATHS = { APP: "/app", CONFERENCE_MODE: "/conference-mode" });
+          (exports.WEBAPP_PATHS = {
+            APP: "/app",
+            HOME: "/channels/@me",
+            CONFERENCE_MODE: "/conference-mode",
+          });
       },
       90019(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -1187,12 +1191,17 @@
             };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
           (exports.DISCORD_UUID = void 0),
+          (exports.registerClipsDirectory = registerClipsDirectory),
+          (exports.resolveClipProtocolPath = resolveClipProtocolPath),
           (exports.setupClipsProtocol = function () {
             electron_1.protocol.handle(constants_1.DISCORD_CLIP_PROTOCOL, async function (request) {
-              let originalPathname = new URL(request.url).pathname;
-              "win32" === process.platform && (originalPathname = originalPathname.slice(1));
-              let pathname = path_1.default.normalize(decodeURIComponent(originalPathname)),
-                filename = path_1.default.basename(pathname);
+              let pathname = resolveClipProtocolPath(request.url);
+              if (null == pathname)
+                return (
+                  clipsLogger.error("Rejected clip protocol request outside the clips directory"),
+                  new Response("Clip not found", { status: 404 })
+                );
+              let filename = path_1.default.basename(pathname);
               try {
                 clipsLogger.info("[Clips] protocol requested: ", filename),
                   await verifyDiscordMP4(pathname);
@@ -1337,6 +1346,62 @@
               let delay = Math.min(50 * 2 ** (attempt - 1), 1e3);
               await new Promise((resolve) => setTimeout(resolve, delay));
             }
+        }
+        let registeredClipsDirectories = new Set();
+        function getPlatformPath(platform) {
+          return "win32" === platform ? path_1.default.win32 : path_1.default.posix;
+        }
+        function isLocalAbsolutePath(filepath, platform) {
+          return "win32" === platform
+            ? /^[a-zA-Z]:[\\/]/.test(filepath)
+            : path_1.default.posix.isAbsolute(filepath);
+        }
+        function registerClipsDirectory(dirPath, platform = process.platform) {
+          !("string" != typeof dirPath || dirPath.includes("\0")) &&
+            isLocalAbsolutePath(dirPath, platform) &&
+            registeredClipsDirectories.add(getPlatformPath(platform).resolve(dirPath));
+        }
+        function resolveClipProtocolPath(
+          requestURL,
+          allowedDirectories = registeredClipsDirectories,
+          platform = process.platform,
+        ) {
+          let parsedURL,
+            decodedPathname,
+            platformPath = getPlatformPath(platform);
+          try {
+            parsedURL = new URL(requestURL);
+          } catch {
+            return null;
+          }
+          if (
+            parsedURL.protocol !== `${constants_1.DISCORD_CLIP_PROTOCOL}:` ||
+            parsedURL.hostname !== constants_1.DISCORD_CLIP_PROTOCOL ||
+            "" !== parsedURL.port ||
+            "" !== parsedURL.username ||
+            "" !== parsedURL.password
+          )
+            return null;
+          let originalPathname = parsedURL.pathname;
+          "win32" === platform && (originalPathname = originalPathname.slice(1));
+          try {
+            decodedPathname = decodeURIComponent(originalPathname);
+          } catch {
+            return null;
+          }
+          if (decodedPathname.includes("\0") || !isLocalAbsolutePath(decodedPathname, platform))
+            return null;
+          let filepath = platformPath.resolve(decodedPathname);
+          for (let directory of allowedDirectories) {
+            let relative = platformPath.relative(directory, filepath);
+            if (
+              "" !== relative &&
+              !platformPath.isAbsolute(relative) &&
+              ".." !== relative.split(platformPath.sep)[0]
+            )
+              return filepath;
+          }
+          return null;
         }
         async function findDiscordUUIDBox(handle, fileSize) {
           let headerBuffer = Buffer.alloc(24);
@@ -1701,7 +1766,11 @@
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.LOAD_CLIPS_DIRECTORY,
             async (_, dirPath) => {
-              if (!(await (0, fileutils_1.directoryExists)(dirPath))) return [];
+              if (
+                (registerClipsDirectory(dirPath),
+                !(await (0, fileutils_1.directoryExists)(dirPath)))
+              )
+                return [];
               let filenames = await (0, fileutils_1.getFilesnamesFromDirectory)(dirPath);
               return (
                 await Promise.all(
@@ -6648,6 +6717,7 @@
           mouse = __importStar(__webpack_require__(35591)),
           networkDebugUtils_1 = __webpack_require__(31522),
           popoutWindows = __importStar(__webpack_require__(22230)),
+          rendererCrashPolicy_1 = __webpack_require__(93652),
           staffDevTools_1 = __webpack_require__(1300),
           systemTray = __importStar(__webpack_require__(3967)),
           thumbarButtons = __importStar(__webpack_require__(24006)),
@@ -6735,7 +6805,7 @@
           mainWindowInitialPath = null,
           mainWindowDidFinishLoad = !1,
           mainWindowIsVisible = !1,
-          lastCrashed = 0,
+          rendererCrashTimes = [],
           lastCrashedNonRenderer = -1 / 0,
           lastPageLoadFailed = !1,
           retryUpdateOptions = {
@@ -7217,21 +7287,28 @@
                 "killed" === reason)
               )
                 return void electron_1.app.quit();
-              let crashTime = Date.now();
-              if (crashTime - lastCrashed < 5e3) {
+              let crashPolicy = (0, rendererCrashPolicy_1.getRendererCrashPolicy)(
+                rendererCrashTimes,
+                performance.now(),
+              );
+              if (((rendererCrashTimes = crashPolicy.crashTimes), "quit" === crashPolicy.action)) {
                 console.error(
                   `[WebContents] double crashed (reason: ${reason}, exitCode: ${details?.exitCode})... RIP =(`,
                 ),
                   electron_1.app.quit();
                 return;
               }
-              ((lastCrashed = crashTime),
-              console.error(
+              (console.error(
                 `[WebContents] crashed (reason: ${reason}, exitCode: ${details?.exitCode})... reloading`,
               ),
               null != envVariables.disableRestart)
                 ? electron_1.app.quit()
-                : mainWindow?.webContents.reload();
+                : "home" === crashPolicy.action
+                  ? mainWindow?.loadURL(
+                      new url_1.default.URL(Constants_1.WEBAPP_PATHS.HOME, exports.WEBAPP_ENDPOINT)
+                        .href,
+                    )
+                  : mainWindow?.webContents.reload();
             }),
             mainWindow.webContents.on("will-navigate", (evt, url) => {
               (0, securityUtils_1.checkUrlOriginMatches)(url, exports.WEBAPP_ENDPOINT) ||
@@ -8270,6 +8347,22 @@
             (minX = Math.min(bounds.x, minX)), (minY = Math.min(bounds.y, minY));
           return { x: minX - width, y: minY - height };
         }
+      },
+      93652(__unused_rspack_module, exports) {
+        "use strict";
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.getRendererCrashPolicy = function (previousCrashes, crashTime) {
+            let crashTimes = previousCrashes.filter((time) => crashTime - time < 12e4).slice(-2),
+              lastCrash = crashTimes[crashTimes.length - 1];
+            crashTimes.push(crashTime);
+            let action = "reload";
+            return (
+              null != lastCrash && crashTime - lastCrash < 5e3
+                ? (action = "quit")
+                : crashTimes.length >= 3 && (action = "home"),
+              { crashTimes, action }
+            );
+          });
       },
       1300(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -18636,7 +18729,7 @@ exec /usr/bin/open -n -a "$@"`,
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "36eacbcf-79a1-5338-99ec-63927205e5d0"));
+      (e._sentryDebugIds[n] = "1d78bf7f-45f1-52c1-9e6b-80a5c347634f"));
   } catch (e) {}
 })();
-//# debugId=36eacbcf-79a1-5338-99ec-63927205e5d0
+//# debugId=1d78bf7f-45f1-52c1-9e6b-80a5c347634f

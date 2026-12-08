@@ -1779,6 +1779,7 @@ ${err?.stack}`),
           paths = __importStar(__webpack_require__(17424)),
           errorHandler_1 = __webpack_require__(24771),
           rootLauncher_1 = __webpack_require__(25385),
+          squirrelShortcuts_1 = __webpack_require__(40011),
           squirrelUpdate_1 = __webpack_require__(78647),
           shellLink_1 = __webpack_require__(55059),
           bootstrapConstants = __importStar(__webpack_require__(84740)),
@@ -1827,6 +1828,30 @@ ${err?.stack}`),
                 working_directory: appFolder,
               });
         }
+        function warnShortcut(message) {
+          try {
+            let { createLogger } = __webpack_require__(34661);
+            createLogger("shortcuts").warn(message);
+          } catch (e) {
+            console.warn(message);
+          }
+        }
+        async function repointShortcuts(updater) {
+          try {
+            await (0, squirrelShortcuts_1.repointSquirrelShortcutsToLauncher)(
+              {
+                companyName: bootstrapConstants.APP_COMPANY,
+                productName: bootstrapConstants.APP_NAME_FOR_HUMANS,
+                appId: bootstrapConstants.APP_ID,
+              },
+              errorHandler_1.handled,
+              warnShortcut,
+              null != updater ? (name) => updater.getKnownFolder(name) : void 0,
+            );
+          } catch (e) {
+            (0, errorHandler_1.handled)(e);
+          }
+        }
         async function performFirstRunTasks(updater) {
           let firstRunCompletePath = path_1.default.join(
             paths.getUserDataVersioned(),
@@ -1838,6 +1863,7 @@ ${err?.stack}`),
             } catch (e) {
               (0, errorHandler_1.handled)(e);
             }
+            await repointShortcuts(updater);
             return;
           }
           let updatedShortcuts = !1;
@@ -1863,7 +1889,8 @@ ${err?.stack}`),
             } catch (e) {
               (0, errorHandler_1.handled)(e);
             }
-          });
+          }),
+            await repointShortcuts(updater);
         }
       },
       89549(__unused_rspack_module, exports, __webpack_require__) {
@@ -3060,6 +3087,318 @@ ${err?.stack}`),
         }
         (0, buildOverrideUtils_1.registerBuildOverrideUtils)();
       },
+      18175(__unused_rspack_module, exports) {
+        "use strict";
+        function splitCommandLine(commandLine) {
+          let args = [],
+            current = "",
+            started = !1,
+            quoted = !1,
+            i = 0;
+          for (; i < commandLine.length; ) {
+            let c = commandLine[i];
+            if ("\\" === c) {
+              let backslashes = 0;
+              for (; "\\" === commandLine[i]; ) backslashes++, i++;
+              (started = !0),
+                '"' === commandLine[i]
+                  ? ((current += "\\".repeat(backslashes >> 1)),
+                    backslashes % 2 == 1 && ((current += '"'), i++))
+                  : (current += "\\".repeat(backslashes));
+              continue;
+            }
+            if ('"' === c) {
+              if (((started = !0), quoted && '"' === commandLine[i + 1])) {
+                (current += '"'), (i += 2);
+                continue;
+              }
+              (quoted = !quoted), i++;
+              continue;
+            }
+            if ((" " === c || "	" === c) && !quoted) {
+              started && (args.push(current), (current = ""), (started = !1)), i++;
+              continue;
+            }
+            (current += c), (started = !0), i++;
+          }
+          return (started && args.push(current), args);
+        }
+        function quoteArgument(arg) {
+          if ("" !== arg && !/[\s"]/.test(arg)) return arg;
+          let quoted = '"',
+            backslashes = 0;
+          for (let c of arg) {
+            if ("\\" === c) {
+              backslashes++;
+              continue;
+            }
+            '"' === c
+              ? (quoted += "\\".repeat(2 * backslashes + 1) + '"')
+              : (quoted += "\\".repeat(backslashes) + c),
+              (backslashes = 0);
+          }
+          return quoted + "\\".repeat(2 * backslashes) + '"';
+        }
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.splitCommandLine = splitCommandLine),
+          (exports.quoteArgument = quoteArgument),
+          (exports.parseProcessStart = function (commandLine) {
+            let args = splitCommandLine(commandLine),
+              exeName = null,
+              processStartArgs = null;
+            for (let i = 0; i < args.length; i++) {
+              let match = OPTION.exec(args[i]);
+              if (null == match) return null;
+              let [, prefix, name, attached] = match,
+                option = Object.prototype.hasOwnProperty.call(OPTION_NAMES, name)
+                  ? OPTION_NAMES[name]
+                  : void 0,
+                value = attached;
+              if (
+                (null == option &&
+                  "-" === prefix &&
+                  "a" === args[i][1] &&
+                  ((option = "processStartArgs"), (value = args[i].slice(2))),
+                null == option || "processStartAndWait" === option)
+              )
+                return null;
+              if (null == value) {
+                if (i + 1 >= args.length) return null;
+                value = args[++i];
+              }
+              "processStart" === option ? (exeName = value) : (processStartArgs = value);
+            }
+            return null == exeName ? null : { exeName, processStartArgs };
+          }),
+          (exports.launcherArguments = function (start) {
+            let args = ["--processStart", quoteArgument(start.exeName)];
+            return (
+              null != start.processStartArgs &&
+                args.push("--process-start-args", quoteArgument(start.processStartArgs)),
+              args.join(" ")
+            );
+          });
+        let OPTION_NAMES = {
+            processStart: "processStart",
+            processStartAndWait: "processStartAndWait",
+            a: "processStartArgs",
+            "process-start-args": "processStartArgs",
+          },
+          OPTION = /^(--|-|\/)([^:=]+)(?:[:=]([\s\S]*))?$/;
+      },
+      40011(__unused_rspack_module, exports, __webpack_require__) {
+        "use strict";
+        var __importDefault =
+          (this && this.__importDefault) ||
+          function (mod) {
+            return mod && mod.__esModule ? mod : { default: mod };
+          };
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.MAX_REPAIRS_PER_FOLDER = void 0),
+          (exports.canonicalizePath = canonicalizePath),
+          (exports.squirrelShortcutArguments = squirrelShortcutArguments),
+          (exports.squirrelShortcutLocations = squirrelShortcutLocations),
+          (exports.repointSquirrelShortcuts = repointSquirrelShortcuts),
+          (exports.repointSquirrelShortcutsToLauncher = repointSquirrelShortcutsToLauncher);
+        let electron_1 = __webpack_require__(91288),
+          fs_1 = __importDefault(__webpack_require__(79896)),
+          path_1 = __importDefault(__webpack_require__(16928)),
+          rootLauncher_1 = __webpack_require__(25385),
+          squirrelArgs_1 = __webpack_require__(18175);
+        function canonicalizePath(inputPath) {
+          if (!path_1.default.isAbsolute(inputPath)) return "";
+          let resolved = path_1.default.resolve(inputPath);
+          try {
+            return fs_1.default.realpathSync.native(resolved).toLowerCase();
+          } catch (e) {
+            let parent = path_1.default.dirname(resolved);
+            if (parent === resolved) return resolved.toLowerCase();
+            let canonicalParent = canonicalizePath(parent);
+            return "" === canonicalParent
+              ? ""
+              : path_1.default.join(
+                  canonicalParent,
+                  path_1.default.basename(resolved).toLowerCase(),
+                );
+          }
+        }
+        function isInVersionedDirectory(canonical, canonicalRoot) {
+          let directory = canonical;
+          for (; path_1.default.dirname(directory) !== directory; ) {
+            let parent = path_1.default.dirname(directory);
+            if (parent === canonicalRoot)
+              return path_1.default.basename(directory).startsWith("app-");
+            directory = parent;
+          }
+          return !1;
+        }
+        function squirrelShortcutArguments(link, targets) {
+          if (
+            null == link.target ||
+            "" === link.target ||
+            !path_1.default.isAbsolute(link.target) ||
+            (link.appUserModelId ?? "").toLowerCase() !== targets.appId.toLowerCase()
+          )
+            return null;
+          let target = canonicalizePath(link.target),
+            root = canonicalizePath(targets.rootFolder);
+          if ("" === target || "" === root || target !== path_1.default.join(root, "update.exe"))
+            return null;
+          let start = (0, squirrelArgs_1.parseProcessStart)(link.args ?? "");
+          return null == start || start.exeName.toLowerCase() !== targets.exeName.toLowerCase()
+            ? null
+            : (0, squirrelArgs_1.launcherArguments)({ ...start, exeName: targets.exeName });
+        }
+        async function listEntries(folder) {
+          try {
+            return await fs_1.default.promises.readdir(folder, { withFileTypes: !0 });
+          } catch (e) {
+            return [];
+          }
+        }
+        async function shortcutDirectories({ folder, inSubfolders }) {
+          return !0 !== inSubfolders
+            ? [folder]
+            : (await listEntries(folder))
+                .filter((entry) => entry.isDirectory())
+                .map((entry) => path_1.default.join(folder, entry.name));
+        }
+        async function mentionsExe(shortcutPath, exeName) {
+          let bytes;
+          try {
+            bytes = await fs_1.default.promises.readFile(shortcutPath);
+          } catch (e) {
+            return !1;
+          }
+          let needle = exeName.toLowerCase();
+          return (
+            bytes.toString("latin1").toLowerCase().includes(needle) ||
+            bytes.toString("utf16le").toLowerCase().includes(needle) ||
+            bytes.subarray(1).toString("utf16le").toLowerCase().includes(needle)
+          );
+        }
+        function yieldToEventLoop() {
+          return new Promise((resolve) => setImmediate(resolve));
+        }
+        function squirrelShortcutLocations(companyName, productName, knownFolder) {
+          let appData = electron_1.app.getPath("appData");
+          function resolve(name, fallback) {
+            try {
+              let folder = knownFolder?.(name);
+              if (null != folder && "" !== folder) return folder;
+            } catch (e) {}
+            return fallback();
+          }
+          let desktop = resolve("desktop", () => electron_1.app.getPath("desktop")),
+            programs = resolve("programs", () =>
+              path_1.default.join(appData, "Microsoft", "Windows", "Start Menu", "Programs"),
+            ),
+            pinned = path_1.default.join(
+              appData,
+              "Microsoft",
+              "Internet Explorer",
+              "Quick Launch",
+              "User Pinned",
+            ),
+            fileName = `${productName}.lnk`;
+          return {
+            pinFolders: [
+              { folder: path_1.default.join(pinned, "TaskBar") },
+              { folder: path_1.default.join(pinned, "StartMenu") },
+              { folder: path_1.default.join(pinned, "ImplicitAppShortcuts"), inSubfolders: !0 },
+            ],
+            shortcuts: [
+              path_1.default.join(desktop, fileName),
+              path_1.default.join(programs, companyName, fileName),
+            ],
+          };
+        }
+        async function repointSquirrelShortcuts(
+          locations,
+          targets,
+          onError,
+          onWarning,
+          maxRepairsPerFolder = exports.MAX_REPAIRS_PER_FOLDER,
+        ) {
+          let root = canonicalizePath(targets.rootFolder),
+            updateExe = path_1.default.join(root, "update.exe"),
+            rootIcon = path_1.default.join(targets.rootFolder, "app.ico"),
+            repointed = [];
+          function repoint(shortcutPath) {
+            try {
+              let link = electron_1.shell.readShortcutLink(shortcutPath),
+                args = squirrelShortcutArguments(link, targets);
+              if (null == args) return !1;
+              let update = { target: targets.launcherExe, args },
+                cwd = null != link.cwd && "" !== link.cwd ? canonicalizePath(link.cwd) : "";
+              ("" === cwd || isInVersionedDirectory(cwd, root)) &&
+                (update.cwd = targets.rootFolder);
+              let icon = null != link.icon && "" !== link.icon ? canonicalizePath(link.icon) : "";
+              if (
+                (("" === icon || icon === updateExe || isInVersionedDirectory(icon, root)) &&
+                  ((update.icon = fs_1.default.existsSync(rootIcon)
+                    ? rootIcon
+                    : targets.launcherExe),
+                  (update.iconIndex = 0)),
+                !electron_1.shell.writeShortcutLink(shortcutPath, "update", update))
+              )
+                return (
+                  onWarning(
+                    `Could not point ${shortcutPath} at the root launcher (read-only?); leaving it as it is`,
+                  ),
+                  !1
+                );
+              return (repointed.push(shortcutPath), !0);
+            } catch (e) {
+              return (onError(e), !1);
+            }
+          }
+          for (let folder of locations.pinFolders)
+            for (let directory of await shortcutDirectories(folder)) {
+              let repairs = 0;
+              for (let entry of await listEntries(directory)) {
+                if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".lnk")) continue;
+                let shortcutPath = path_1.default.join(directory, entry.name);
+                if (
+                  (await mentionsExe(shortcutPath, targets.exeName)) &&
+                  (await yieldToEventLoop(),
+                  repoint(shortcutPath) && ++repairs >= maxRepairsPerFolder)
+                )
+                  break;
+              }
+            }
+          for (let shortcutPath of locations.shortcuts)
+            (await (0, rootLauncher_1.pathExists)(shortcutPath)) &&
+              (await yieldToEventLoop(), repoint(shortcutPath));
+          return repointed;
+        }
+        async function repointSquirrelShortcutsToLauncher(
+          { companyName, productName, appId },
+          onError,
+          onWarning,
+          knownFolder,
+        ) {
+          try {
+            await (0, rootLauncher_1.ensureLauncherInstalled)();
+          } catch (e) {
+            onError(e);
+          }
+          return (await (0, rootLauncher_1.pathExists)(rootLauncher_1.launcherExe))
+            ? repointSquirrelShortcuts(
+                squirrelShortcutLocations(companyName, productName, knownFolder),
+                {
+                  rootFolder: path_1.default.dirname(rootLauncher_1.launcherExe),
+                  exeName: path_1.default.basename(rootLauncher_1.launcherExe),
+                  launcherExe: rootLauncher_1.launcherExe,
+                  appId,
+                },
+                onError,
+                onWarning,
+              )
+            : [];
+        }
+        exports.MAX_REPAIRS_PER_FOLDER = 500;
+      },
       78647(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
         var __importDefault =
@@ -3079,9 +3418,11 @@ ${err?.stack}`),
               case "--squirrel-install":
                 return (
                   createShortcuts(() => {
-                    autoStart.install(() => {
-                      installProtocolForTarget(protocol, () => {
-                        terminate(app);
+                    repointShortcutsToLauncher(() => {
+                      autoStart.install(() => {
+                        installProtocolForTarget(protocol, () => {
+                          terminate(app);
+                        });
                       });
                     });
                   }, !1),
@@ -3090,9 +3431,11 @@ ${err?.stack}`),
               case "--squirrel-updated":
                 return (
                   createShortcuts(() => {
-                    autoStart.update(() => {
-                      installProtocolForTarget(protocol, () => {
-                        terminate(app);
+                    repointShortcutsToLauncher(() => {
+                      autoStart.update(() => {
+                        installProtocolForTarget(protocol, () => {
+                          terminate(app);
+                        });
                       });
                     });
                   }, !0),
@@ -3262,6 +3605,37 @@ ${err?.stack}`),
         }
         function terminate(app) {
           app.quit(), process.exit(0);
+        }
+        function logRepointError(e) {
+          console.error("Failed to repoint shortcut to the root launcher", e);
+        }
+        async function repointShortcutsToLauncher(callback) {
+          let { repointSquirrelShortcutsToLauncher } = __webpack_require__(40011),
+            { APP_COMPANY, APP_ID, APP_NAME_FOR_HUMANS } = __webpack_require__(84740);
+          try {
+            await repointSquirrelShortcutsToLauncher(
+              { companyName: APP_COMPANY, productName: APP_NAME_FOR_HUMANS, appId: APP_ID },
+              logRepointError,
+              console.warn,
+              (function () {
+                try {
+                  let buildInfo = __webpack_require__(90289);
+                  if (buildInfo.disableUpdater) return;
+                  let { getUpdater, tryInitUpdater } = __webpack_require__(98713),
+                    { NEW_UPDATE_ENDPOINT } = __webpack_require__(84740);
+                  if (!tryInitUpdater(buildInfo, NEW_UPDATE_ENDPOINT)) return;
+                  let updater = getUpdater();
+                  return null != updater ? (name) => updater.getKnownFolder(name) : void 0;
+                } catch (e) {
+                  logRepointError(e);
+                  return;
+                }
+              })(),
+            );
+          } catch (e) {
+            logRepointError(e);
+          }
+          callback();
         }
       },
       17233(module1, __unused_rspack_exports, __webpack_require__) {
@@ -140250,7 +140624,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "003c26c8-e0f4-5f69-adbd-7baeea6a7b65"));
+      (e._sentryDebugIds[n] = "3e1a632c-333d-50e8-abe9-0abc5141e88d"));
   } catch (e) {}
 })();
-//# debugId=003c26c8-e0f4-5f69-adbd-7baeea6a7b65
+//# debugId=3e1a632c-333d-50e8-abe9-0abc5141e88d

@@ -11975,11 +11975,14 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             return mod && mod.__esModule ? mod : { default: mod };
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
-          (exports.USE_PINNED_UPDATE_MANIFEST = void 0),
+          (exports.USE_PINNED_PHOENIX_UPDATE_MANIFEST = exports.USE_PINNED_UPDATE_MANIFEST =
+            void 0),
           (exports.pinnedManifestFileName = pinnedManifestFileName),
+          (exports.pinnedManifestSettingKey = pinnedManifestSettingKey),
           (exports.loadDistributionPin = function (settings, userData, distribution) {
             let text;
-            if (!settings?.get(exports.USE_PINNED_UPDATE_MANIFEST) || null == userData) return null;
+            if (!settings?.get(pinnedManifestSettingKey(distribution)) || null == userData)
+              return null;
             try {
               text = fs_1.default.readFileSync(
                 path_1.default.join(userData, pinnedManifestFileName(distribution)),
@@ -11996,9 +11999,15 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
         function pinnedManifestFileName(distribution) {
           return "app" === distribution
             ? "pinned_update.json"
-            : `pinned_update.${distribution}.json`;
+            : `pinned_${distribution}_update.json`;
         }
-        exports.USE_PINNED_UPDATE_MANIFEST = "USE_PINNED_UPDATE_MANIFEST";
+        function pinnedManifestSettingKey(distribution) {
+          return "app" === distribution
+            ? exports.USE_PINNED_UPDATE_MANIFEST
+            : `USE_PINNED_${distribution.toUpperCase()}_UPDATE_MANIFEST`;
+        }
+        (exports.USE_PINNED_UPDATE_MANIFEST = "USE_PINNED_UPDATE_MANIFEST"),
+          (exports.USE_PINNED_PHOENIX_UPDATE_MANIFEST = "USE_PINNED_PHOENIX_UPDATE_MANIFEST");
       },
       1720(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -20193,7 +20202,7 @@ exec /usr/bin/open -n -a "$@"`);
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "cd224640-5a42-539e-b6c1-0d549d10c2f2"));
+      (e._sentryDebugIds[n] = "13c55aae-9b84-5811-92a7-99aea24384a1"));
   } catch (e) {}
 })();
-//# debugId=cd224640-5a42-539e-b6c1-0d549d10c2f2
+//# debugId=13c55aae-9b84-5811-92a7-99aea24384a1

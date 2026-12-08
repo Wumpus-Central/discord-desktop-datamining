@@ -1,6 +1,6 @@
 {
   "releaseChannel": "canary",
   "sentryDist": "canary-win-x64",
-  "sentryRelease": "discord-desktop-5f516213184130881981a517d6b1dca2901c2999",
-  "version": "1.0.1396"
+  "sentryRelease": "discord-desktop-bee3aed325ced35b60219fa2c61d9336b636c2cf",
+  "version": "1.0.1398"
 }

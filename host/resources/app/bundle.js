@@ -1832,32 +1832,38 @@ ${err?.stack}`),
             paths.getUserDataVersioned(),
             ".first-run",
           );
-          if (!fs_1.default.existsSync(firstRunCompletePath)) {
-            let updatedShortcuts = !1;
+          if (fs_1.default.existsSync(firstRunCompletePath)) {
             try {
-              null != updater && (await updateShortcuts(updater), (updatedShortcuts = !0));
+              await (0, squirrelUpdate_1.reclaimProtocol)(bootstrapConstants.APP_PROTOCOL);
             } catch (e) {
               (0, errorHandler_1.handled)(e);
             }
-            try {
-              let strayPath;
-              null != updater &&
-                ((strayPath = path_1.default.join(
-                  updater.getKnownFolder("programs"),
-                  bootstrapConstants.APP_NAME_FOR_HUMANS,
-                )),
-                (0, shellLink_1.isShellLink)(strayPath) && fs_1.default.unlinkSync(strayPath));
-            } catch (e) {
-              (0, errorHandler_1.handled)(e);
-            }
-            (0, squirrelUpdate_1.installProtocol)(bootstrapConstants.APP_PROTOCOL, () => {
-              try {
-                updatedShortcuts && fs_1.default.writeFileSync(firstRunCompletePath, "true");
-              } catch (e) {
-                (0, errorHandler_1.handled)(e);
-              }
-            });
+            return;
           }
+          let updatedShortcuts = !1;
+          try {
+            null != updater && (await updateShortcuts(updater), (updatedShortcuts = !0));
+          } catch (e) {
+            (0, errorHandler_1.handled)(e);
+          }
+          try {
+            let strayPath;
+            null != updater &&
+              ((strayPath = path_1.default.join(
+                updater.getKnownFolder("programs"),
+                bootstrapConstants.APP_NAME_FOR_HUMANS,
+              )),
+              (0, shellLink_1.isShellLink)(strayPath) && fs_1.default.unlinkSync(strayPath));
+          } catch (e) {
+            (0, errorHandler_1.handled)(e);
+          }
+          (0, squirrelUpdate_1.installProtocol)(bootstrapConstants.APP_PROTOCOL, () => {
+            try {
+              updatedShortcuts && fs_1.default.writeFileSync(firstRunCompletePath, "true");
+            } catch (e) {
+              (0, errorHandler_1.handled)(e);
+            }
+          });
         }
       },
       89549(__unused_rspack_module, exports, __webpack_require__) {
@@ -2143,6 +2149,66 @@ ${err?.stack}`),
             sha256: "1522f873a482923c5ec018a4415e1866898197528828c50f90fd300c94620df3",
             filename: "libopenh264-2.7.0-linux64.8.so",
           }));
+      },
+      77228(__unused_rspack_module, exports, __webpack_require__) {
+        "use strict";
+        var __importDefault =
+          (this && this.__importDefault) ||
+          function (mod) {
+            return mod && mod.__esModule ? mod : { default: mod };
+          };
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.MIN_PROTOCOL_LAUNCHER_VERSION = void 0),
+          (exports.protocolCommand = function (exe) {
+            return `"${exe}" --url -- "%1"`;
+          }),
+          (exports.commandExe = commandExe),
+          (exports.registryDefaultValue = function (stdout) {
+            for (let line of stdout.split(/\r?\n/)) {
+              let match = /\sREG_(?:EXPAND_)?SZ\s+(.*)$/.exec(line);
+              if (null != match) return match[1].trim();
+            }
+            return null;
+          }),
+          (exports.chooseProtocolTarget = function (
+            launcherExe,
+            launcherExists,
+            launcherCapability,
+            execPath,
+          ) {
+            return launcherExists && launcherCapability >= exports.MIN_PROTOCOL_LAUNCHER_VERSION
+              ? launcherExe
+              : execPath;
+          }),
+          (exports.shouldReclaimProtocol = function (registered, wanted, rootFolder, exists) {
+            if (null == registered) return !1;
+            let exe = commandExe(registered);
+            if (null == exe || samePath(exe, wanted)) return !1;
+            if (!exists(exe)) return !0;
+            let folder = path_1.default.win32.dirname(exe);
+            return (
+              samePath(path_1.default.win32.dirname(folder), rootFolder) &&
+              HOST_FOLDER.test(path_1.default.win32.basename(folder))
+            );
+          });
+        let path_1 = __importDefault(__webpack_require__(16928));
+        exports.MIN_PROTOCOL_LAUNCHER_VERSION = 2;
+        let HOST_FOLDER = /^(app|phoenix)-\d+\.\d+\.\d+$/i;
+        function commandExe(command) {
+          let trimmed = command.trim();
+          if (trimmed.startsWith('"')) {
+            let end = trimmed.indexOf('"', 1);
+            return end > 1 ? trimmed.slice(1, end) : null;
+          }
+          let exe = trimmed.split(/\s+/)[0];
+          return "" !== exe ? exe : null;
+        }
+        function samePath(a, b) {
+          return (
+            path_1.default.win32.normalize(a).toLowerCase() ===
+            path_1.default.win32.normalize(b).toLowerCase()
+          );
+        }
       },
       19108(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -3003,7 +3069,10 @@ ${err?.stack}`),
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
           (exports.spawnUpdate = spawnUpdate),
-          (exports.installProtocol = installProtocol),
+          (exports.installProtocol = function (protocol, callback) {
+            installProtocolForTarget(protocol, callback);
+          }),
+          (exports.reclaimProtocol = reclaimProtocol),
           (exports.handleStartupEvent = function (protocol, app, squirrelCommand) {
             let autoStart = __webpack_require__(34295);
             switch (squirrelCommand) {
@@ -3011,7 +3080,7 @@ ${err?.stack}`),
                 return (
                   createShortcuts(() => {
                     autoStart.install(() => {
-                      installProtocol(protocol, () => {
+                      installProtocolForTarget(protocol, () => {
                         terminate(app);
                       });
                     });
@@ -3022,7 +3091,7 @@ ${err?.stack}`),
                 return (
                   createShortcuts(() => {
                     autoStart.update(() => {
-                      installProtocol(protocol, () => {
+                      installProtocolForTarget(protocol, () => {
                         terminate(app);
                       });
                     });
@@ -3136,24 +3205,60 @@ ${err?.stack}`),
           updateOnly && createShortcutArgs.push("--updateOnly"),
             spawnUpdate(createShortcutArgs, callback);
         }
-        function installProtocol(protocol, callback) {
-          let queue = [
-            ["HKCU\\Software\\Classes\\" + protocol, "/ve", "/d", `URL:${protocol} Protocol`],
-            ["HKCU\\Software\\Classes\\" + protocol, "/v", "URL Protocol"],
-            [
-              "HKCU\\Software\\Classes\\" + protocol + "\\DefaultIcon",
-              "/ve",
-              "/d",
-              '"' + process.execPath + '",-1',
-            ],
-            [
-              "HKCU\\Software\\Classes\\" + protocol + "\\shell\\open\\command",
-              "/ve",
-              "/d",
-              `"${process.execPath}" --url -- "%1"`,
-            ],
-          ];
+        async function protocolTarget() {
+          let { launcherExe, pathExists } = __webpack_require__(25385),
+            { launcherCapabilityVersion } = __webpack_require__(32404),
+            { chooseProtocolTarget } = __webpack_require__(77228),
+            exists = await pathExists(launcherExe),
+            capability = exists ? await launcherCapabilityVersion(launcherExe) : 0;
+          return chooseProtocolTarget(launcherExe, exists, capability, process.execPath);
+        }
+        function writeProtocol(protocol, exe, callback) {
+          let { protocolCommand } = __webpack_require__(77228),
+            queue = [
+              ["HKCU\\Software\\Classes\\" + protocol, "/ve", "/d", `URL:${protocol} Protocol`],
+              ["HKCU\\Software\\Classes\\" + protocol, "/v", "URL Protocol"],
+              [
+                "HKCU\\Software\\Classes\\" + protocol + "\\DefaultIcon",
+                "/ve",
+                "/d",
+                '"' + exe + '",-1',
+              ],
+              [
+                "HKCU\\Software\\Classes\\" + protocol + "\\shell\\open\\command",
+                "/ve",
+                "/d",
+                protocolCommand(exe),
+              ],
+            ];
           __webpack_require__(68875).addToRegistry(queue, callback);
+        }
+        async function installProtocolForTarget(protocol, callback) {
+          let exe = process.execPath;
+          try {
+            exe = await protocolTarget();
+          } catch {}
+          writeProtocol(protocol, exe, callback);
+        }
+        async function reclaimProtocol(protocol) {
+          let { shouldReclaimProtocol } = __webpack_require__(77228),
+            [registered, wanted] = await Promise.all([
+              (function (protocol) {
+                let { registryDefaultValue } = __webpack_require__(77228),
+                  windowsUtils = __webpack_require__(68875),
+                  key = "HKCU\\Software\\Classes\\" + protocol + "\\shell\\open\\command";
+                return new Promise((resolve) => {
+                  windowsUtils.spawnReg(["query", key, "/ve"], (_err, stdout) =>
+                    resolve(registryDefaultValue(stdout ?? "")),
+                  );
+                });
+              })(protocol),
+              protocolTarget(),
+            ]);
+          return (
+            !!shouldReclaimProtocol(registered, wanted, rootFolder, fs_1.default.existsSync) &&
+            (await new Promise((resolve) => writeProtocol(protocol, wanted, resolve)), !0)
+          );
         }
         function terminate(app) {
           app.quit(), process.exit(0);
@@ -140145,7 +140250,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "d45724a1-eb63-5220-a5aa-20ab2b9b14a4"));
+      (e._sentryDebugIds[n] = "003c26c8-e0f4-5f69-adbd-7baeea6a7b65"));
   } catch (e) {}
 })();
-//# debugId=d45724a1-eb63-5220-a5aa-20ab2b9b14a4
+//# debugId=003c26c8-e0f4-5f69-adbd-7baeea6a7b65

@@ -942,8 +942,14 @@
               env: process1.env,
               phoenix: installer,
               macOSLauncherBundle: () => Updater.getMacOSLauncherBundle(appUpdater),
-              macOSOpenArguments: (bundlePath) =>
-                Updater.macOSOpenAfterQuitArguments(process1.pid, bundlePath, []),
+              macOSOpenArguments: (bundlePath, executable) =>
+                Updater.macOSOpenAfterQuitArguments(
+                  process1.pid,
+                  bundlePath,
+                  [],
+                  process1.env,
+                  executable,
+                ),
               flushStorage: () => electron_1.default.session.defaultSession.flushStorageData(),
               quit: () => {
                 (appUpdater.macOSUpdateSubmitted = !0),
@@ -11002,7 +11008,7 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
               this._options.flushStorage();
               try {
                 null != target.macOSBundle
-                  ? await this._openMacOS(target.macOSBundle)
+                  ? await this._openMacOS(target.macOSBundle, build)
                   : await this._spawn(target);
               } catch (e) {
                 try {
@@ -11215,13 +11221,13 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
                 "outdated")
               : { executable: launcher, throughLauncher: !0 };
           }
-          _openMacOS(bundle) {
+          _openMacOS(bundle, executable) {
             let spawn = this._options.spawn ?? child_process_1.default.spawn,
               env = { ...this._options.env };
             return (
               delete env[LAUNCHER_INVOKED_AT_ENV],
               new Promise((resolve, reject) => {
-                let child = spawn("/bin/sh", this._options.macOSOpenArguments(bundle), {
+                let child = spawn("/bin/sh", this._options.macOSOpenArguments(bundle, executable), {
                   detached: !0,
                   env,
                   stdio: "ignore",
@@ -12295,12 +12301,16 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             bundlePath,
             args,
             env = process_1.default.env,
+            launchExecutable = process_1.default.execPath,
           ) {
             return [
               "-c",
               exports.MACOS_OPEN_AFTER_QUIT_SCRIPT,
               "discord-open-after-quit",
               String(pid),
+              "12",
+              "0.05",
+              ...macOSProcessArguments(launchExecutable, "parent"),
               ...macOSOpenTarget(bundlePath, args, env),
             ];
           }),
@@ -12402,12 +12412,171 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           launcherSettings_1 = __webpack_require__(94247),
           instanceOptions = null;
         (exports.MACOS_RELAUNCH_SCRIPT = `trap '' HUP INT TERM
+[ "$#" -ge 8 ] || exit 1
 old_pid=$1
 deadline=$2
 interval=$3
-shift 3
-[ -x /usr/bin/lsappinfo ] || { trap - EXIT HUP INT TERM USR1; exec /usr/bin/open -n -a "$@"; }
-work_dir=$(/usr/bin/mktemp -d "\${TMPDIR:-/tmp}/discord-launcher-relaunch.XXXXXXXX" 2>/dev/null) || { trap - EXIT HUP INT TERM USR1; exec /usr/bin/open -n -a "$@"; }
+expected_executable=$4
+old_start=$5
+launch_executable=$6
+startup_kind=$7
+shift 7
+case "$old_pid" in ''|*[!0-9]*|0|1) exit 1;; esac
+valid_start() {
+  start_value=$1
+  while :; do
+    case "$start_value" in
+      *' ') start_value=\${start_value% };;
+      *) break;;
+    esac
+  done
+  case "$start_value" in
+    ???' '???' '??' '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' '[0-9][0-9][0-9][0-9]) return 0;;
+    *) return 1;;
+  esac
+}
+valid_start "$old_start" || exit 1
+old_start=$start_value
+canonical_executable() (
+  case "$1" in /*) ;; *) exit 1;; esac
+  [ -f "$1" ] || exit 1
+  if [ -x /bin/realpath ]; then
+    resolved=$(/bin/realpath "$1" 2>/dev/null) || exit 1
+  else
+    resolved=$1
+    links=0
+    while :; do
+      directory=\${resolved%/*}
+      leaf=\${resolved##*/}
+      [ -n "$directory" ] || directory=/
+      directory=$(cd -P "$directory" 2>/dev/null && pwd -P) || exit 1
+      resolved=\${directory%/}/$leaf
+      [ -L "$resolved" ] || break
+      [ "$links" -lt 40 ] || exit 1
+      target=$(/usr/bin/readlink "$resolved" 2>/dev/null) || exit 1
+      case "$target" in
+        /*) resolved=$target;;
+        *) resolved=$directory/$target;;
+      esac
+      links=$((links + 1))
+    done
+  fi
+  [ -n "$resolved" ] && [ -f "$resolved" ] || exit 1
+  printf '%s
+' "$resolved"
+)
+expected_executable=$(canonical_executable "$expected_executable") || exit 1
+launch_executable=$(canonical_executable "$launch_executable") || exit 1
+startup_checked=0
+client_identity_matches() {
+  if [ "$startup_kind" = parent ]; then
+    [ "$PPID" = "$old_pid" ]
+    return $?
+  fi
+  client_executable=$(/bin/ps -o comm= -p "$old_pid" 2>/dev/null) || return 2
+  [ -n "$client_executable" ] || return 2
+  client_executable=$(canonical_executable "$client_executable") || return 2
+  [ "$client_executable" = "$expected_executable" ]
+}
+old_is_alive() {
+  identity_verified=0
+  kill -0 "$old_pid" 2>/dev/null || { startup_checked=1; return 1; }
+  current_state=$(/bin/ps -o stat= -p "$old_pid" 2>/dev/null) || current_state=
+  case "$current_state" in *Z*) startup_checked=1; return 1;; esac
+  current_start=$(TZ=UTC LC_ALL=C /bin/ps -o lstart= -p "$old_pid" 2>/dev/null) || return 0
+  valid_start "$current_start" || return 0
+  if [ "$start_value" != "$old_start" ]; then
+    if [ "$startup_checked" = 0 ]; then
+      client_identity_matches
+      client_status=$?
+      case "$client_status" in
+        0) exit 1;;
+        2) return 0;;
+      esac
+    fi
+    startup_checked=1
+    return 1
+  fi
+  startup_checked=1
+  identity_verified=1
+  return 0
+}
+wait_for_exit() {
+  remaining=$1
+  while old_is_alive; do
+    [ "$remaining" -gt 0 ] || return 1
+    /bin/sleep 0.1
+    remaining=$((remaining - 1))
+  done
+}
+signal_old_process() {
+  identity_checks=0
+  while old_is_alive; do
+    if [ "$identity_verified" = 1 ]; then
+      client_identity_matches
+      client_status=$?
+      case "$client_status" in
+        0)
+          old_is_alive || return 0
+          if [ "$identity_verified" = 1 ]; then
+            kill "-$1" "$old_pid" 2>/dev/null || :
+            return 0
+          fi;;
+        1)
+          old_is_alive || return 0
+          [ "$identity_verified" != 1 ] || return 1;;
+      esac
+    fi
+    [ "$identity_checks" -lt 20 ] || return 1
+    /bin/sleep 0.1
+    identity_checks=$((identity_checks + 1))
+  done
+  return 0
+}
+launch_confirmed() {
+  /bin/ps -U "$(/usr/bin/id -u)" -o pid=,comm= | (
+    while read -r candidate_pid candidate_command; do
+      [ "$candidate_pid" != "$old_pid" ] || continue
+      case "$candidate_command" in /*) ;; *) continue;; esac
+      if [ "$candidate_command" -ef "$launch_executable" ] || { [ -n "$bundle_executable_path" ] && [ "$candidate_command" -ef "$bundle_executable_path" ]; }; then
+        if kill -0 "$candidate_pid" 2>/dev/null; then exit 0; fi
+      fi
+    done
+    exit 1
+  )
+}
+launch_with_retries() {
+  bundle=$1
+  bundle_name=\${bundle##*/}
+  bundle_executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist" 2>/dev/null)
+  [ -n "$bundle_executable" ] || bundle_executable=\${bundle_name%.app}
+  bundle_executable_path=$(canonical_executable "$bundle/Contents/MacOS/$bundle_executable") || bundle_executable_path=
+  trap '' HUP INT TERM USR1
+  attempts=0
+  while [ "$attempts" -lt 3 ]; do
+    wait_for_exit 30 || return 1
+    (trap - HUP INT TERM USR1; /usr/bin/open -a "$@") || :
+    checks=0
+    while [ "$checks" -lt 30 ]; do
+      launch_confirmed && return 0
+      /bin/sleep 0.1
+      checks=$((checks + 1))
+    done
+    attempts=$((attempts + 1))
+  done
+  return 1
+}
+if old_is_alive; then
+  if ! wait_for_exit "$((deadline * 10))"; then
+    signal_old_process TERM || exit 1
+    if ! wait_for_exit 30; then
+      signal_old_process KILL || exit 1
+      wait_for_exit 20 || exit 1
+    fi
+  fi
+fi
+[ -x /usr/bin/lsappinfo ] || { launch_with_retries "$@"; exit $?; }
+work_dir=$(/usr/bin/mktemp -d "\${TMPDIR:-/tmp}/discord-launcher-relaunch.XXXXXXXX" 2>/dev/null) || { launch_with_retries "$@"; exit $?; }
 parent_pid=$$
 poll_pid=
 watchdog_pid=
@@ -12486,20 +12655,9 @@ trap '' HUP INT TERM USR1
 wait "$watchdog_pid" 2>/dev/null || :
 watchdog_pid=
 cleanup
-trap - EXIT HUP INT TERM USR1
-exec /usr/bin/open -n -a "$@"`),
-          (exports.MACOS_OPEN_AFTER_QUIT_SCRIPT = `trap '' HUP INT TERM
-old_pid=$1
-shift
-while kill -0 "$old_pid" 2>/dev/null; do /bin/sleep 0.05; done
-if [ -x /usr/bin/lsappinfo ]; then
-  tries=0
-  while [ "$tries" -lt 40 ] && [ -n "$(/usr/bin/lsappinfo find "pid=$old_pid" 2>/dev/null)" ]; do
-    /bin/sleep 0.05
-    tries=$((tries + 1))
-  done
-fi
-exec /usr/bin/open -n -a "$@"`);
+trap - EXIT
+launch_with_retries "$@"`),
+          (exports.MACOS_OPEN_AFTER_QUIT_SCRIPT = exports.MACOS_RELAUNCH_SCRIPT);
         let MISSING_SYNC_RESPONSE_ERROR = "Native updater returned no synchronous response";
         function parseSyncResponse(response) {
           if (void 0 === response) throw Error(MISSING_SYNC_RESPONSE_ERROR);
@@ -12547,12 +12705,32 @@ exec /usr/bin/open -n -a "$@"`);
           }
           return (open.push("--args", ...args), open);
         }
+        function macOSProcessArguments(launchExecutable, startupKind) {
+          let normalizedStart = child_process_1.default
+            .execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(process_1.default.pid)], {
+              encoding: "utf8",
+              env: { ...process_1.default.env, LC_ALL: "C", TZ: "UTC" },
+            })
+            .trimEnd();
+          if (
+            !/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( [1-9]|[12][0-9]|3[01]) ([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] [0-9]{4}$/.test(
+              normalizedStart,
+            )
+          )
+            throw Error("Invalid client process start time");
+          return [
+            fs_1.default.realpathSync(process_1.default.execPath),
+            normalizedStart,
+            fs_1.default.realpathSync(launchExecutable),
+            startupKind,
+          ];
+        }
         function macOSOpenAfterExitArguments(
           pid,
           deadlineSeconds,
           bundlePath,
           args,
-          env = process_1.default.env,
+          { env = process_1.default.env, launchExecutable = process_1.default.execPath } = {},
         ) {
           return [
             "-c",
@@ -12560,25 +12738,32 @@ exec /usr/bin/open -n -a "$@"`);
             "discord-launcher-relaunch",
             String(pid),
             String(deadlineSeconds),
-            "0.01",
+            "0.05",
+            ...macOSProcessArguments(launchExecutable, "relaunch"),
             ...macOSOpenTarget(bundlePath, args, env),
           ];
         }
-        function relaunchMacOSLauncher(launcher) {
-          "executable" === launcher.kind
-            ? electron_1.app.relaunch({
-                execPath: launcher.executablePath,
-                args: process_1.default.argv.slice(1),
-              })
-            : electron_1.app.relaunch({
-                execPath: "/bin/sh",
-                args: macOSOpenAfterExitArguments(
-                  process_1.default.pid,
-                  1,
-                  launcher.bundlePath,
-                  process_1.default.argv.slice(1),
-                ),
-              });
+        function relaunchMacOSLauncher(launcher, launchExecutable = process_1.default.execPath) {
+          let args;
+          if ("executable" === launcher.kind)
+            return void electron_1.app.relaunch({
+              execPath: launcher.executablePath,
+              args: process_1.default.argv.slice(1),
+            });
+          try {
+            args = macOSOpenAfterExitArguments(
+              process_1.default.pid,
+              12,
+              launcher.bundlePath,
+              process_1.default.argv.slice(1),
+              { env: process_1.default.env, launchExecutable },
+            );
+          } catch (error) {
+            console.warn("Could not read the client process identity", error),
+              electron_1.app.relaunch();
+            return;
+          }
+          electron_1.app.relaunch({ execPath: "/bin/sh", args });
         }
         function quoteWindowsArgument(arg) {
           if ("" !== arg && !/[\s"]/.test(arg)) return arg;
@@ -13004,7 +13189,16 @@ exec /usr/bin/open -n -a "$@"`);
               (console.log("Relaunching to new host", platform, hostExePath), "osx" === platform)
             ) {
               let relaunch = this._updateMacOSHostVersion(hostExePath);
-              "launcher" === relaunch.kind && relaunchMacOSLauncher(relaunch.launcher),
+              "launcher" === relaunch.kind &&
+                relaunchMacOSLauncher(
+                  relaunch.launcher,
+                  path_1.default.join(
+                    hostExePath,
+                    "Contents",
+                    "MacOS",
+                    path_1.default.basename(process_1.default.execPath),
+                  ),
+                ),
                 (this.macOSUpdateSubmitted = !0),
                 console.log(
                   `Started hosted updater from ${path_1.default.resolve(process_1.default.execPath)} to ${this.committedHostVersion.join(".")}`,
@@ -20318,7 +20512,7 @@ exec /usr/bin/open -n -a "$@"`);
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "ab58f8a3-75ae-5fc3-abe6-64ebba169914"));
+      (e._sentryDebugIds[n] = "7b219f05-4c2f-5c34-a589-b8cdb976db15"));
   } catch (e) {}
 })();
-//# debugId=ab58f8a3-75ae-5fc3-abe6-64ebba169914
+//# debugId=7b219f05-4c2f-5c34-a589-b8cdb976db15

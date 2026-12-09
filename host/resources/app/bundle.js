@@ -3067,8 +3067,8 @@ ${err?.stack}`),
               ) {
                 performance.mark("splash-update-complete");
                 let queryOptions = {};
-                await newUpdater.startCurrentVersion(queryOptions),
-                  newUpdater.setRunningInBackground(),
+                if ((await newUpdater.startCurrentVersion(queryOptions)) === "restarting") return;
+                newUpdater.setRunningInBackground(),
                   newUpdater.collectGarbage(),
                   launchMainWindow(),
                   updateBackoff.succeed(),
@@ -3132,8 +3132,8 @@ ${err?.stack}`),
                 ),
                 !1
               );
-            await newUpdater.startCurrentVersion({}),
-              performance.mark("splash-update-complete"),
+            if ((await newUpdater.startCurrentVersion({})) === "restarting") return !0;
+            performance.mark("splash-update-complete"),
               newUpdater.setRunningInBackground(),
               newUpdater.collectGarbage(),
               launchMainWindow(),
@@ -6382,24 +6382,35 @@ ${err?.stack}`),
             bundlePath,
             args,
             env = process_1.default.env,
-            launchExecutable = process_1.default.execPath,
+            {
+              launchExecutable = process_1.default.execPath,
+              nativeResponse = "not_requested",
+            } = {},
           ) {
-            return [
-              "-c",
-              exports.MACOS_OPEN_AFTER_QUIT_SCRIPT,
-              "discord-open-after-quit",
-              String(pid),
-              "12",
-              "0.05",
-              ...macOSProcessArguments(launchExecutable, "parent"),
-              ...macOSOpenTarget(bundlePath, args, env),
-            ];
-          }),
-          (exports.getMacOSLauncherBundle = function (updater) {
-            if ("darwin" !== process_1.default.platform || !updater?.valid) return null;
-            let launcher = updater._handleSyncResponse(
-              updater._sendRequestSync("GetMacOSLauncher"),
+            return (
+              logMacOSRelaunch("restart_requested", {
+                oldExecutable: process_1.default.execPath,
+                launchExecutable,
+                nativeResponse,
+              }),
+              [
+                "-c",
+                exports.MACOS_OPEN_AFTER_QUIT_SCRIPT,
+                "discord-open-after-quit",
+                String(pid),
+                "12",
+                "0.05",
+                ...macOSProcessArguments(launchExecutable, "parent", nativeResponse),
+                ...macOSOpenTarget(bundlePath, args, env),
+              ]
             );
+          }),
+          (exports.getMacOSLauncherBundle = function (updater, onResponse) {
+            if ("darwin" !== process_1.default.platform || !updater?.valid) return null;
+            let response = updater._sendRequestSync("GetMacOSLauncher"),
+              responseType = logMacOSNativeResponse("GetMacOSLauncher", response);
+            onResponse?.(responseType);
+            let launcher = updater._handleSyncResponse(response);
             if (null == launcher) return null;
             let parsed = parseMacOSLauncher(launcher);
             return "bundle" === parsed.kind ? parsed.bundlePath : null;
@@ -6495,7 +6506,42 @@ ${err?.stack}`),
           launcherSettings_1 = __webpack_require__(94247),
           instanceOptions = null;
         (exports.MACOS_RELAUNCH_SCRIPT = `trap '' HUP INT TERM
-[ "$#" -ge 8 ] || exit 1
+log_file=$8
+exit_reason=unexpected_exit
+cleanup_needed=0
+log_line() {
+  (
+    trap - EXIT
+    trap '' HUP INT TERM USR1
+    case "$log_file" in /*) ;; *) exit 0;; esac
+    [ ! -L "$log_file" ] || exit 0
+    if [ -e "$log_file" ]; then
+      [ -f "$log_file" ] || exit 0
+      log_size=$(/usr/bin/wc -c < "$log_file") || exit 0
+      # Reserve 40 KiB for this helper's bounded shutdown and launch records.
+      if [ "$log_event" = script_start ] && [ "$log_size" -gt 24576 ]; then
+        [ ! -L "$log_file.1" ] || exit 0
+        [ ! -e "$log_file.1" ] || [ -f "$log_file.1" ] || exit 0
+        /bin/mv -f "$log_file" "$log_file.1" || exit 0
+        log_size=0
+      fi
+      [ "$log_size" -lt 63488 ] || exit 0
+    fi
+    log_time=$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ') || log_time=unknown
+    log_message=$(LC_ALL=C printf '%.2000s' "$*" | LC_ALL=C /usr/bin/tr '\\000-\\037\\177' '?') || exit 0
+    printf '%s pid=%s %s\\n' "$log_time" "$$" "$log_message" >> "$log_file"
+  ) 2>/dev/null || :
+}
+log_exit() {
+  exit_status=$?
+  [ "$cleanup_needed" != 1 ] || cleanup
+  log_line "exit reason=$exit_reason status=$exit_status expected_start=$old_start observed_start=$current_start state=$current_state observed_executable=$client_executable identity_verified=$identity_verified"
+}
+trap log_exit EXIT
+log_event=script_start
+log_line "script_start old_pid=$1 expected_executable=$4 expected_start=$5 launch_executable=$6 identity_kind=$7 parent_pid=$PPID native_response=$9 bundle=\${10}"
+log_event=
+[ "$#" -ge 10 ] || { exit_reason=invalid_arguments; exit 1; }
 old_pid=$1
 deadline=$2
 interval=$3
@@ -6503,8 +6549,8 @@ expected_executable=$4
 old_start=$5
 launch_executable=$6
 startup_kind=$7
-shift 7
-case "$old_pid" in ''|*[!0-9]*|0|1) exit 1;; esac
+shift 9
+case "$old_pid" in ''|*[!0-9]*|0|1) exit_reason=invalid_pid; exit 1;; esac
 valid_start() {
   start_value=$1
   while :; do
@@ -6514,13 +6560,38 @@ valid_start() {
     esac
   done
   case "$start_value" in
-    ???' '???' '??' '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' '[0-9][0-9][0-9][0-9]) return 0;;
+    ???' '???' '??' '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' '[0-9][0-9][0-9][0-9]) ;;
     *) return 1;;
   esac
+  IFS=' ' read -r stamp_weekday stamp_month stamp_day stamp_clock stamp_year <<EOF
+$start_value
+EOF
+  case "$stamp_weekday" in Mon|Tue|Wed|Thu|Fri|Sat|Sun) ;; *) return 1;; esac
+  case "$stamp_month" in
+    Jan) stamp_month=01;; Feb) stamp_month=02;; Mar) stamp_month=03;;
+    Apr) stamp_month=04;; May) stamp_month=05;; Jun) stamp_month=06;;
+    Jul) stamp_month=07;; Aug) stamp_month=08;; Sep) stamp_month=09;;
+    Oct) stamp_month=10;; Nov) stamp_month=11;; Dec) stamp_month=12;;
+    *) return 1;;
+  esac
+  case "$stamp_day" in
+    [1-9]) stamp_day=0$stamp_day;;
+    0[1-9]|[12][0-9]|3[01]) ;;
+    *) return 1;;
+  esac
+  case "$stamp_clock" in
+    [01][0-9]:[0-5][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]:[0-5][0-9]) ;;
+    *) return 1;;
+  esac
+  stamp_hour=\${stamp_clock%%:*}
+  stamp_rest=\${stamp_clock#*:}
+  start_key=$stamp_year$stamp_month$stamp_day$stamp_hour\${stamp_rest%%:*}\${stamp_rest#*:}
 }
-valid_start "$old_start" || exit 1
+valid_start "$old_start" || { exit_reason=invalid_start_time; exit 1; }
 old_start=$start_value
+old_start_key=$start_key
 canonical_executable() (
+  trap - EXIT
   case "$1" in /*) ;; *) exit 1;; esac
   [ -f "$1" ] || exit 1
   if [ -x /bin/realpath ]; then
@@ -6548,8 +6619,6 @@ canonical_executable() (
   printf '%s
 ' "$resolved"
 )
-expected_executable=$(canonical_executable "$expected_executable") || exit 1
-launch_executable=$(canonical_executable "$launch_executable") || exit 1
 startup_checked=0
 client_identity_matches() {
   if [ "$startup_kind" = parent ]; then
@@ -6559,21 +6628,25 @@ client_identity_matches() {
   client_executable=$(/bin/ps -o comm= -p "$old_pid" 2>/dev/null) || return 2
   [ -n "$client_executable" ] || return 2
   client_executable=$(canonical_executable "$client_executable") || return 2
-  [ "$client_executable" = "$expected_executable" ]
+  client_expected=$(canonical_executable "$expected_executable") || return 1
+  [ "$client_executable" = "$client_expected" ]
 }
 old_is_alive() {
   identity_verified=0
+  current_state=
+  current_start=
   kill -0 "$old_pid" 2>/dev/null || { startup_checked=1; return 1; }
   current_state=$(/bin/ps -o stat= -p "$old_pid" 2>/dev/null) || current_state=
   case "$current_state" in *Z*) startup_checked=1; return 1;; esac
   current_start=$(TZ=UTC LC_ALL=C /bin/ps -o lstart= -p "$old_pid" 2>/dev/null) || return 0
   valid_start "$current_start" || return 0
   if [ "$start_value" != "$old_start" ]; then
+    [ "$start_key" -gt "$old_start_key" ] || return 0
     if [ "$startup_checked" = 0 ]; then
       client_identity_matches
       client_status=$?
       case "$client_status" in
-        0) exit 1;;
+        0) exit_reason=startup_identity_mismatch; exit 1;;
         2) return 0;;
       esac
     fi
@@ -6602,15 +6675,16 @@ signal_old_process() {
         0)
           old_is_alive || return 0
           if [ "$identity_verified" = 1 ]; then
-            kill "-$1" "$old_pid" 2>/dev/null || :
+            if kill "-$1" "$old_pid" 2>/dev/null; then signal_status=0; else signal_status=$?; fi
+            log_line "signal signal=$1 old_pid=$old_pid status=$signal_status expected_start=$old_start observed_start=$current_start expected_executable=$client_expected observed_executable=$client_executable"
             return 0
           fi;;
         1)
           old_is_alive || return 0
-          [ "$identity_verified" != 1 ] || return 1;;
+          [ "$identity_verified" != 1 ] || { exit_reason=executable_identity_mismatch; return 1; };;
       esac
     fi
-    [ "$identity_checks" -lt 20 ] || return 1
+    [ "$identity_checks" -lt 20 ] || { exit_reason=identity_unverified; return 1; }
     /bin/sleep 0.1
     identity_checks=$((identity_checks + 1))
   done
@@ -6618,11 +6692,15 @@ signal_old_process() {
 }
 launch_confirmed() {
   /bin/ps -U "$(/usr/bin/id -u)" -o pid=,comm= | (
+    trap - EXIT
     while read -r candidate_pid candidate_command; do
       [ "$candidate_pid" != "$old_pid" ] || continue
       case "$candidate_command" in /*) ;; *) continue;; esac
       if [ "$candidate_command" -ef "$launch_executable" ] || { [ -n "$bundle_executable_path" ] && [ "$candidate_command" -ef "$bundle_executable_path" ]; }; then
-        if kill -0 "$candidate_pid" 2>/dev/null; then exit 0; fi
+        if kill -0 "$candidate_pid" 2>/dev/null; then
+          log_line "launch_match pid=$candidate_pid executable=$candidate_command"
+          exit 0
+        fi
       fi
     done
     exit 1
@@ -6630,34 +6708,50 @@ launch_confirmed() {
 }
 launch_with_retries() {
   bundle=$1
+  launch_executable=$(canonical_executable "$launch_executable") || launch_executable=
   bundle_name=\${bundle##*/}
   bundle_executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist" 2>/dev/null)
   [ -n "$bundle_executable" ] || bundle_executable=\${bundle_name%.app}
   bundle_executable_path=$(canonical_executable "$bundle/Contents/MacOS/$bundle_executable") || bundle_executable_path=
+  log_line "launch_target bundle=$bundle launch_executable=$launch_executable bundle_executable=$bundle_executable_path"
   trap '' HUP INT TERM USR1
   attempts=0
-  while [ "$attempts" -lt 3 ]; do
-    wait_for_exit 30 || return 1
-    (trap - HUP INT TERM USR1; /usr/bin/open -a "$@") || :
+  max_attempts=3
+  if [ -z "$launch_executable" ] && [ -z "$bundle_executable_path" ]; then max_attempts=1; fi
+  while [ "$attempts" -lt "$max_attempts" ]; do
+    wait_for_exit 30 || { exit_reason=old_process_alive_before_open; return 1; }
+    log_line "open_attempt attempt=$((attempts + 1)) bundle=$bundle"
+    if (trap - EXIT HUP INT TERM USR1; /usr/bin/open -a "$@"); then open_status=0; else open_status=$?; fi
+    log_line "open_result attempt=$((attempts + 1)) status=$open_status"
     checks=0
     while [ "$checks" -lt 30 ]; do
-      launch_confirmed && return 0
+      if launch_confirmed; then
+        log_line "launch_confirmation attempt=$((attempts + 1)) result=confirmed"
+        exit_reason=launch_confirmed
+        return 0
+      fi
       /bin/sleep 0.1
       checks=$((checks + 1))
     done
+    log_line "launch_confirmation attempt=$((attempts + 1)) result=not_found"
     attempts=$((attempts + 1))
   done
+  exit_reason=launch_unconfirmed
   return 1
 }
 if old_is_alive; then
+  log_line "old_process state=alive observed_start=$current_start identity_verified=$identity_verified"
   if ! wait_for_exit "$((deadline * 10))"; then
+    log_line "shutdown_timeout stage=graceful"
     signal_old_process TERM || exit 1
     if ! wait_for_exit 30; then
+      log_line "shutdown_timeout stage=term"
       signal_old_process KILL || exit 1
-      wait_for_exit 20 || exit 1
+      wait_for_exit 20 || { exit_reason=old_process_survived; exit 1; }
     fi
   fi
 fi
+log_line "old_process state=gone observed_start=$current_start state_value=$current_state"
 [ -x /usr/bin/lsappinfo ] || { launch_with_retries "$@"; exit $?; }
 work_dir=$(/usr/bin/mktemp -d "\${TMPDIR:-/tmp}/discord-launcher-relaunch.XXXXXXXX" 2>/dev/null) || { launch_with_retries "$@"; exit $?; }
 parent_pid=$$
@@ -6688,6 +6782,7 @@ stop_worker() {
   wait "$1" 2>/dev/null || :
 }
 cleanup() {
+  cleanup_needed=0
   # Repeated signals must not interrupt cleanup or prevent the final exec.
   trap '' HUP INT TERM USR1
   # A worker can receive cancellation before installing its signal handler.
@@ -6698,7 +6793,7 @@ cleanup() {
   poll_pid=
   /bin/rm -rf "$work_dir"
 }
-trap cleanup EXIT
+cleanup_needed=1
 trap 'interrupted=1; [ -z "$watchdog_pid" ] || kill -KILL "$watchdog_pid" 2>/dev/null || :' HUP INT TERM
 trap '[ -z "$watchdog_pid" ] || kill -KILL "$watchdog_pid" 2>/dev/null || :' USR1
 poll_registration() {
@@ -6738,10 +6833,65 @@ trap '' HUP INT TERM USR1
 wait "$watchdog_pid" 2>/dev/null || :
 watchdog_pid=
 cleanup
-trap - EXIT
 launch_with_retries "$@"`),
           (exports.MACOS_OPEN_AFTER_QUIT_SCRIPT = exports.MACOS_RELAUNCH_SCRIPT);
         let MISSING_SYNC_RESPONSE_ERROR = "Native updater returned no synchronous response";
+        function macOSRelaunchLogPath() {
+          try {
+            let directory = __webpack_require__(17424).getLogPath();
+            return null == directory ? null : path_1.default.join(directory, "macos_relaunch.log");
+          } catch {
+            return null;
+          }
+        }
+        function logMacOSRelaunch(reason, detail = {}) {
+          let fd;
+          if ("darwin" === process_1.default.platform)
+            try {
+              let file = macOSRelaunchLogPath();
+              if (null == file) return;
+              let record = Buffer.concat([
+                  Buffer.from(
+                    `${new Date().toISOString()} pid=${process_1.default.pid} ${reason} ${JSON.stringify(detail)}`,
+                  ).subarray(0, 2047),
+                  Buffer.from("\n"),
+                ]),
+                flags =
+                  fs_1.default.constants.O_APPEND |
+                  fs_1.default.constants.O_CREAT |
+                  fs_1.default.constants.O_WRONLY |
+                  fs_1.default.constants.O_NOFOLLOW |
+                  fs_1.default.constants.O_NONBLOCK;
+              fd = fs_1.default.openSync(file, flags, 384);
+              let stat = fs_1.default.fstatSync(fd);
+              if (!stat.isFile()) return;
+              if ("restart_requested" === reason && stat.size > 4096)
+                fs_1.default.closeSync(fd),
+                  (fd = void 0),
+                  fs_1.default.renameSync(file, `${file}.1`),
+                  (fd = fs_1.default.openSync(file, flags, 384));
+              else if (stat.size + record.length > 65536) return;
+              fs_1.default.writeSync(fd, record);
+            } catch {
+            } finally {
+              if (void 0 !== fd)
+                try {
+                  fs_1.default.closeSync(fd);
+                } catch {}
+            }
+        }
+        function logMacOSNativeResponse(operation, response) {
+          let type = void 0 === response ? "missing" : "invalid";
+          try {
+            let detail = void 0 === response ? void 0 : JSON.parse(response);
+            "string" == typeof detail
+              ? (type = detail)
+              : null != detail &&
+                "object" == typeof detail &&
+                (type = Object.keys(detail)[0] ?? "empty");
+          } catch {}
+          return (logMacOSRelaunch("native_response", { operation, type }), type);
+        }
         function parseSyncResponse(response) {
           if (void 0 === response) throw Error(MISSING_SYNC_RESPONSE_ERROR);
           let detail = JSON.parse(response);
@@ -6789,32 +6939,58 @@ launch_with_retries "$@"`),
           }
           return (open.push("--args", ...args), open);
         }
-        function macOSProcessArguments(launchExecutable, startupKind) {
-          let normalizedStart = child_process_1.default
-            .execFileSync("/bin/ps", ["-o", "lstart=", "-p", String(process_1.default.pid)], {
-              encoding: "utf8",
-              env: { ...process_1.default.env, LC_ALL: "C", TZ: "UTC" },
-            })
-            .trimEnd();
-          if (
-            !/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( [1-9]|[12][0-9]|3[01]) ([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] [0-9]{4}$/.test(
-              normalizedStart,
-            )
-          )
-            throw Error("Invalid client process start time");
-          return [
-            fs_1.default.realpathSync(process_1.default.execPath),
-            normalizedStart,
-            fs_1.default.realpathSync(launchExecutable),
+        function macOSProcessArguments(launchExecutable, startupKind, nativeResponse) {
+          logMacOSRelaunch("preflight", {
+            oldExecutable: process_1.default.execPath,
+            launchExecutable,
             startupKind,
-          ];
+          });
+          try {
+            let start = child_process_1.default.execFileSync(
+              "/bin/ps",
+              ["-o", "lstart=", "-p", String(process_1.default.pid)],
+              { encoding: "utf8", env: { ...process_1.default.env, LC_ALL: "C", TZ: "UTC" } },
+            );
+            logMacOSRelaunch("process_start_read", { start });
+            let normalizedStart = start.trimEnd();
+            if (
+              !/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( [1-9]|[12][0-9]|3[01]) ([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] [0-9]{4}$/.test(
+                normalizedStart,
+              )
+            )
+              throw Error("Invalid client process start time");
+            let expectedExecutable = fs_1.default.realpathSync(process_1.default.execPath),
+              targetExecutable = fs_1.default.realpathSync(launchExecutable);
+            return (
+              logMacOSRelaunch("identity_captured", {
+                expectedExecutable,
+                start: normalizedStart,
+                targetExecutable,
+                startupKind,
+              }),
+              [
+                expectedExecutable,
+                normalizedStart,
+                targetExecutable,
+                startupKind,
+                macOSRelaunchLogPath() ?? "",
+                nativeResponse,
+              ]
+            );
+          } catch (error) {
+            throw (logMacOSRelaunch("preflight_failed", { error: String(error) }), error);
+          }
         }
         function macOSOpenAfterExitArguments(
           pid,
           deadlineSeconds,
           bundlePath,
           args,
-          { env = process_1.default.env, launchExecutable = process_1.default.execPath } = {},
+          {
+            env = process_1.default.env,
+            launchExecutable = process_1.default.execPath,
+            nativeResponse = "not_requested",
+          } = {},
         ) {
           return [
             "-c",
@@ -6823,31 +6999,49 @@ launch_with_retries "$@"`),
             String(pid),
             String(deadlineSeconds),
             "0.05",
-            ...macOSProcessArguments(launchExecutable, "relaunch"),
+            ...macOSProcessArguments(launchExecutable, "relaunch", nativeResponse),
             ...macOSOpenTarget(bundlePath, args, env),
           ];
         }
-        function relaunchMacOSLauncher(launcher, launchExecutable = process_1.default.execPath) {
+        function relaunchMacOSLauncher(launcher, launchExecutable, nativeResponse, onRequested) {
           let args;
-          if ("executable" === launcher.kind)
-            return void electron_1.app.relaunch({
-              execPath: launcher.executablePath,
-              args: process_1.default.argv.slice(1),
-            });
+          if (
+            (logMacOSRelaunch("launcher_target", {
+              launcher,
+              oldExecutable: process_1.default.execPath,
+              launchExecutable,
+            }),
+            "executable" === launcher.kind)
+          ) {
+            logMacOSRelaunch("handoff", {
+              reason: "legacy_executable",
+              executable: launcher.executablePath,
+            }),
+              electron_1.app.relaunch({
+                execPath: launcher.executablePath,
+                args: process_1.default.argv.slice(1),
+              }),
+              onRequested?.();
+            return;
+          }
           try {
             args = macOSOpenAfterExitArguments(
               process_1.default.pid,
               12,
               launcher.bundlePath,
               process_1.default.argv.slice(1),
-              { env: process_1.default.env, launchExecutable },
+              { env: process_1.default.env, launchExecutable, nativeResponse },
             );
           } catch (error) {
             console.warn("Could not read the client process identity", error),
-              electron_1.app.relaunch();
+              logMacOSRelaunch("handoff", { reason: "preflight_fallback" }),
+              electron_1.app.relaunch(),
+              onRequested?.();
             return;
           }
-          electron_1.app.relaunch({ execPath: "/bin/sh", args });
+          electron_1.app.relaunch({ execPath: "/bin/sh", args }),
+            onRequested?.(),
+            logMacOSRelaunch("handoff", { reason: "shell_scheduled", bundle: launcher.bundlePath });
         }
         function quoteWindowsArgument(arg) {
           if ("" !== arg && !/[\s"]/.test(arg)) return arg;
@@ -6903,6 +7097,7 @@ launch_with_retries "$@"`),
           );
         }
         function relaunchThroughLauncher(updater) {
+          logMacOSRelaunch("restart_requested", { oldExecutable: process_1.default.execPath });
           let windows = windowsLauncherRestart(
             updater?.rootPath,
             path_1.default.basename(process_1.default.execPath),
@@ -6915,14 +7110,20 @@ launch_with_retries "$@"`),
             });
           if ("darwin" === process_1.default.platform && updater?.valid)
             try {
-              let launcher = updater._handleSyncResponse(
-                updater._sendRequestSync("GetMacOSLauncher"),
-              );
-              if (null != launcher) return void relaunchMacOSLauncher(parseMacOSLauncher(launcher));
+              let response = updater._sendRequestSync("GetMacOSLauncher"),
+                responseType = logMacOSNativeResponse("GetMacOSLauncher", response),
+                launcher = updater._handleSyncResponse(response);
+              if (null != launcher)
+                return void relaunchMacOSLauncher(
+                  parseMacOSLauncher(launcher),
+                  process_1.default.execPath,
+                  responseType,
+                );
             } catch (error) {
-              console.warn("Could not relaunch the installed launcher", error);
+              console.warn("Could not relaunch the installed launcher", error),
+                logMacOSRelaunch("launcher_lookup_failed", { error: String(error) });
             }
-          electron_1.app.relaunch();
+          logMacOSRelaunch("handoff", { reason: "default_relaunch" }), electron_1.app.relaunch();
         }
         (exports.TASK_STATE_COMPLETE = "Complete"),
           (exports.TASK_STATE_FAILED = "Failed"),
@@ -7248,18 +7449,38 @@ launch_with_retries "$@"`),
             );
           }
           _updateMacOSHostVersion(hostExePath, launchAfterInstallation = !0) {
-            let detail = parseSyncResponse(
-              this._sendRequestSync({
-                UpdateMacOSHostVersion: {
-                  host_exe_path: hostExePath,
-                  launch_after_installation: launchAfterInstallation,
-                },
-              }),
-            );
-            if ("Ok" === detail) return { kind: "native" };
-            if (null != detail && "object" == typeof detail && "MacOSRelaunch" in detail)
-              return { kind: "launcher", launcher: parseMacOSLauncher(detail.MacOSRelaunch) };
-            throw Error("Unexpected macOS host update response");
+            logMacOSRelaunch("host_update_requested", {
+              oldExecutable: process_1.default.execPath,
+              hostExePath,
+              launchAfterInstallation,
+            });
+            try {
+              let response = this._sendRequestSync({
+                  UpdateMacOSHostVersion: {
+                    host_exe_path: hostExePath,
+                    launch_after_installation: launchAfterInstallation,
+                  },
+                }),
+                responseType = logMacOSNativeResponse("UpdateMacOSHostVersion", response),
+                detail = parseSyncResponse(response);
+              if ("Ok" === detail)
+                return (
+                  logMacOSRelaunch("handoff", {
+                    reason: "native_updater",
+                    launchAfterInstallation,
+                  }),
+                  { kind: "native" }
+                );
+              if (null != detail && "object" == typeof detail && "MacOSRelaunch" in detail)
+                return {
+                  kind: "launcher",
+                  launcher: parseMacOSLauncher(detail.MacOSRelaunch),
+                  responseType,
+                };
+              throw Error("Unexpected macOS host update response");
+            } catch (error) {
+              throw (logMacOSRelaunch("host_update_failed", { error: String(error) }), error);
+            }
           }
           _hostUpdateNeeded(platform, hostExePath, options) {
             return "osx" !== platform
@@ -7271,74 +7492,102 @@ launch_with_retries "$@"`),
                 ) && fs_1.default.existsSync(hostExePath);
           }
           _relaunchToNewHost(platform, hostExePath) {
-            if (
-              (console.log("Relaunching to new host", platform, hostExePath), "osx" === platform)
-            ) {
-              let relaunch = this._updateMacOSHostVersion(hostExePath);
-              "launcher" === relaunch.kind &&
-                relaunchMacOSLauncher(
-                  relaunch.launcher,
-                  path_1.default.join(
-                    hostExePath,
-                    "Contents",
-                    "MacOS",
-                    path_1.default.basename(process_1.default.execPath),
-                  ),
-                ),
-                (this.macOSUpdateSubmitted = !0),
-                console.log(
-                  `Started hosted updater from ${path_1.default.resolve(process_1.default.execPath)} to ${this.committedHostVersion.join(".")}`,
-                );
-            } else {
-              let launcher =
-                "win" === platform
-                  ? windowsLauncherRestart(this.rootPath, path_1.default.basename(hostExePath), [])
-                  : null;
-              null != launcher
-                ? electron_1.app.relaunch({ execPath: launcher.executable, args: launcher.args })
-                : electron_1.app.once("will-quit", () => {
-                    child_process_1.default.spawn(hostExePath, [], {
-                      detached: !0,
-                      stdio: "inherit",
+            logMacOSRelaunch("restart_requested", {
+              oldExecutable: process_1.default.execPath,
+              hostExePath,
+            }),
+              console.log("Relaunching to new host", platform, hostExePath);
+            let restartRequested = !1;
+            try {
+              if ("osx" === platform) {
+                let relaunch = this._updateMacOSHostVersion(hostExePath);
+                "launcher" === relaunch.kind
+                  ? relaunchMacOSLauncher(
+                      relaunch.launcher,
+                      path_1.default.join(
+                        hostExePath,
+                        "Contents",
+                        "MacOS",
+                        path_1.default.basename(process_1.default.execPath),
+                      ),
+                      relaunch.responseType,
+                      () => {
+                        (restartRequested = !0), (this.macOSUpdateSubmitted = !0);
+                      },
+                    )
+                  : (restartRequested = !0),
+                  (this.macOSUpdateSubmitted = !0),
+                  console.log(
+                    `Started hosted updater from ${path_1.default.resolve(process_1.default.execPath)} to ${this.committedHostVersion.join(".")}`,
+                  );
+              } else {
+                let launcher =
+                  "win" === platform
+                    ? windowsLauncherRestart(
+                        this.rootPath,
+                        path_1.default.basename(hostExePath),
+                        [],
+                      )
+                    : null;
+                null != launcher
+                  ? electron_1.app.relaunch({ execPath: launcher.executable, args: launcher.args })
+                  : electron_1.app.once("will-quit", () => {
+                      child_process_1.default.spawn(hostExePath, [], {
+                        detached: !0,
+                        stdio: "inherit",
+                      });
+                    }),
+                  (restartRequested = !0),
+                  console.log(
+                    `Will Restart from ${path_1.default.resolve(process_1.default.execPath)} to ${null != launcher ? `${launcher.executable} for ` : ""}${path_1.default.resolve(hostExePath)}`,
+                  );
+              }
+              try {
+                let userDataPath = __webpack_require__(17424).getUserData();
+                if (null !== userDataPath) {
+                  let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME),
+                    updaterEvents = this.queryAndTruncateHistory();
+                  updaterEvents.length > 0 &&
+                    fs_1.default.writeFile(eventCachePath, JSON.stringify(updaterEvents), (e) => {
+                      null != e &&
+                        console.warn("splashScreen: Failed writing updaterEvents with error: ", e);
                     });
-                  }),
-                console.log(
-                  `Will Restart from ${path_1.default.resolve(process_1.default.execPath)} to ${null != launcher ? `${launcher.executable} for ` : ""}${path_1.default.resolve(hostExePath)}`,
-                );
+                } else console.error("Error caching updater events: could not build userDataPath");
+              } catch (e) {
+                console.error(`Error caching updater events: ${e}`);
+              }
+              analytics.getDesktopTTI().trackSplashWindowRestart(),
+                "osx" === platform
+                  ? console.log(
+                      `Quitting for update from ${path_1.default.resolve(process_1.default.execPath)} to ${path_1.default.resolve(hostExePath)}`,
+                    )
+                  : console.log(
+                      `Restarting from ${path_1.default.resolve(process_1.default.execPath)} after updating host to ${this.committedHostVersion.join(".")}`,
+                    );
+            } catch (error) {
+              if (!restartRequested) throw error;
+              logMacOSRelaunch("restart_bookkeeping_failed", { error: String(error) });
             }
             try {
-              let userDataPath = __webpack_require__(17424).getUserData();
-              if (null !== userDataPath) {
-                let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME),
-                  updaterEvents = this.queryAndTruncateHistory();
-                updaterEvents.length > 0 &&
-                  fs_1.default.writeFile(eventCachePath, JSON.stringify(updaterEvents), (e) => {
-                    null != e &&
-                      console.warn("splashScreen: Failed writing updaterEvents with error: ", e);
-                  });
-              } else console.error("Error caching updater events: could not build userDataPath");
-            } catch (e) {
-              console.error(`Error caching updater events: ${e}`);
+              electron_1.app.quit();
+            } catch (error) {
+              logMacOSRelaunch("restart_quit_failed", { error: String(error) });
             }
-            analytics.getDesktopTTI().trackSplashWindowRestart(),
-              "osx" === platform
-                ? console.log(
-                    `Quitting for update from ${path_1.default.resolve(process_1.default.execPath)} to ${path_1.default.resolve(hostExePath)}`,
-                  )
-                : console.log(
-                    `Restarting from ${path_1.default.resolve(process_1.default.execPath)} after updating host to ${this.committedHostVersion.join(".")}`,
-                  ),
-              electron_1.app.quit(),
+            try {
               this.emit("starting-new-host");
+            } catch (error) {
+              logMacOSRelaunch("restart_listener_failed", { error: String(error) });
+            }
+            return "restarting";
           }
           _startCurrentVersionInner(options, versions) {
             null == this.committedHostVersion &&
               (this.committedHostVersion = versions.current_host);
             let platform = getUpdaterPlatformName(process_1.default.platform),
               hostExePath = this._getHostExePath(platform);
-            this._hostUpdateNeeded(platform, hostExePath, options)
+            return this._hostUpdateNeeded(platform, hostExePath, options)
               ? this._relaunchToNewHost(platform, hostExePath)
-              : this._commitModulesInner(versions);
+              : (this._commitModulesInner(versions), "ready");
           }
           _commitModulesInner(versions) {
             let { addGlobalPath, globalPathExists } = __webpack_require__(35297),
@@ -7481,14 +7730,16 @@ launch_with_retries "$@"`),
               progressCallback,
             );
           }
-          async startCurrentVersion(queryOptions, options) {
+          async startCurrentVersion(queryOptions, options = {}) {
             let versions = await this.queryCurrentVersionsWithOptions(queryOptions);
-            await this.setRunningManifest(versions.last_successful_update),
-              this._startCurrentVersionInner(options, versions);
+            return (
+              await this.setRunningManifest(versions.last_successful_update),
+              this._startCurrentVersionInner(options, versions)
+            );
           }
           startCurrentVersionSync(options) {
             let versions = this.queryCurrentVersionsSync();
-            this._startCurrentVersionInner(options, versions);
+            return this._startCurrentVersionInner(options, versions);
           }
           relaunch() {
             relaunchThroughLauncher(this);
@@ -141107,7 +141358,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "75e091c8-4e56-53a6-9e53-4533d8d689c6"));
+      (e._sentryDebugIds[n] = "29d4236a-aa32-5701-ad86-5b8974d16568"));
   } catch (e) {}
 })();
-//# debugId=75e091c8-4e56-53a6-9e53-4533d8d689c6
+//# debugId=29d4236a-aa32-5701-ad86-5b8974d16568

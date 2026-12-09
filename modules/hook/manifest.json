@@ -1,12 +1,12 @@
 {
   "files": [
     "discord_hook.node",
-    "f35bfe042f2de6\\DiscordHook64.dll",
-    "f35bfe042f2de6\\DiscordHookHelper64.exe",
-    "f35bfe042f2de6\\discord_overlay_sdk_x64.dll",
-    "f35bfe042f2de6\\DiscordHook.dll",
-    "f35bfe042f2de6\\DiscordHookHelper.exe",
-    "f35bfe042f2de6\\discord_overlay_sdk_x86.dll",
+    "00086268c99232\\DiscordHook64.dll",
+    "00086268c99232\\DiscordHookHelper64.exe",
+    "00086268c99232\\discord_overlay_sdk_x64.dll",
+    "00086268c99232\\DiscordHook.dll",
+    "00086268c99232\\DiscordHookHelper.exe",
+    "00086268c99232\\discord_overlay_sdk_x86.dll",
     "package.json",
     "index.js",
     "manifest.json"

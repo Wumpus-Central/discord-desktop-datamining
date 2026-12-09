@@ -1847,6 +1847,7 @@ ${err?.stack}`),
               errorHandler_1.handled,
               warnShortcut,
               null != updater ? (name) => updater.getKnownFolder(name) : void 0,
+              { retryUnreadableLater: !0 },
             );
           } catch (e) {
             (0, errorHandler_1.handled)(e);
@@ -3343,9 +3344,13 @@ ${err?.stack}`),
             return mod && mod.__esModule ? mod : { default: mod };
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
-          (exports.MAX_REPAIRS_PER_FOLDER = void 0),
+          (exports.MAX_RETRY_SHORTCUTS =
+            exports.RETRY_DELAY_MS =
+            exports.MAX_REPAIRS_PER_FOLDER =
+              void 0),
           (exports.canonicalizePath = canonicalizePath),
           (exports.squirrelShortcutArguments = squirrelShortcutArguments),
+          (exports.isShellLink = isShellLink),
           (exports.squirrelShortcutLocations = squirrelShortcutLocations),
           (exports.repointSquirrelShortcuts = repointSquirrelShortcuts),
           (exports.repointSquirrelShortcutsToLauncher = repointSquirrelShortcutsToLauncher);
@@ -3412,18 +3417,21 @@ ${err?.stack}`),
                 .filter((entry) => entry.isDirectory())
                 .map((entry) => path_1.default.join(folder, entry.name));
         }
-        async function mentionsExe(shortcutPath, exeName) {
-          let bytes;
+        async function readBytes(shortcutPath) {
           try {
-            bytes = await fs_1.default.promises.readFile(shortcutPath);
+            return await fs_1.default.promises.readFile(shortcutPath);
           } catch (e) {
-            return !1;
+            return null;
           }
-          let needle = exeName.toLowerCase();
+        }
+        exports.MAX_REPAIRS_PER_FOLDER = 500;
+        let SHELL_LINK_HEADER = Buffer.from([
+          76, 0, 0, 0, 1, 20, 2, 0, 0, 0, 0, 0, 192, 0, 0, 0, 0, 0, 0, 70,
+        ]);
+        function isShellLink(bytes) {
           return (
-            bytes.toString("latin1").toLowerCase().includes(needle) ||
-            bytes.toString("utf16le").toLowerCase().includes(needle) ||
-            bytes.subarray(1).toString("utf16le").toLowerCase().includes(needle)
+            bytes.length >= SHELL_LINK_HEADER.length &&
+            bytes.subarray(0, SHELL_LINK_HEADER.length).equals(SHELL_LINK_HEADER)
           );
         }
         function yieldToEventLoop() {
@@ -3462,22 +3470,36 @@ ${err?.stack}`),
             ],
           };
         }
+        (exports.RETRY_DELAY_MS = 45e3), (exports.MAX_RETRY_SHORTCUTS = 20);
+        let retryScheduled = !1;
         async function repointSquirrelShortcuts(
           locations,
           targets,
           onError,
           onWarning,
-          maxRepairsPerFolder = exports.MAX_REPAIRS_PER_FOLDER,
+          options = {},
         ) {
-          let root = canonicalizePath(targets.rootFolder),
+          let maxRepairsPerFolder = options.maxRepairsPerFolder ?? exports.MAX_REPAIRS_PER_FOLDER,
+            root = canonicalizePath(targets.rootFolder),
             updateExe = path_1.default.join(root, "update.exe"),
             rootIcon = path_1.default.join(targets.rootFolder, "app.ico"),
-            repointed = [];
+            repointed = [],
+            unreadable = [];
           function repoint(shortcutPath) {
+            let link;
             try {
-              let link = electron_1.shell.readShortcutLink(shortcutPath),
-                args = squirrelShortcutArguments(link, targets);
-              if (null == args) return !1;
+              link = electron_1.shell.readShortcutLink(shortcutPath);
+            } catch (e) {
+              return (
+                onWarning(
+                  `Could not read ${shortcutPath} (${e instanceof Error ? e.message : String(e)}); leaving it as it is`,
+                ),
+                "unreadable"
+              );
+            }
+            try {
+              let args = squirrelShortcutArguments(link, targets);
+              if (null == args) return "unchanged";
               let update = { target: targets.launcherExe, args },
                 cwd = null != link.cwd && "" !== link.cwd ? canonicalizePath(link.cwd) : "";
               ("" === cwd || isInVersionedDirectory(cwd, root)) &&
@@ -3495,30 +3517,95 @@ ${err?.stack}`),
                   onWarning(
                     `Could not point ${shortcutPath} at the root launcher (read-only?); leaving it as it is`,
                   ),
-                  !1
+                  "unchanged"
                 );
-              return (repointed.push(shortcutPath), !0);
+              return "repointed";
             } catch (e) {
-              return (onError(e), !1);
+              return (onError(e), "unchanged");
             }
+          }
+          function visit(shortcutPath) {
+            let result = repoint(shortcutPath);
+            return "repointed" === result
+              ? (repointed.push(shortcutPath), !0)
+              : ("unreadable" === result &&
+                  unreadable.length < exports.MAX_RETRY_SHORTCUTS &&
+                  unreadable.push(shortcutPath),
+                !1);
           }
           for (let folder of locations.pinFolders)
             for (let directory of await shortcutDirectories(folder)) {
               let repairs = 0;
               for (let entry of await listEntries(directory)) {
                 if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".lnk")) continue;
-                let shortcutPath = path_1.default.join(directory, entry.name);
+                let shortcutPath = path_1.default.join(directory, entry.name),
+                  bytes = await readBytes(shortcutPath);
                 if (
-                  (await mentionsExe(shortcutPath, targets.exeName)) &&
+                  null != bytes &&
+                  isShellLink(bytes) &&
+                  (function (bytes, exeName) {
+                    let needle = exeName.toLowerCase();
+                    return (
+                      bytes.toString("latin1").toLowerCase().includes(needle) ||
+                      bytes.toString("utf16le").toLowerCase().includes(needle) ||
+                      bytes.subarray(1).toString("utf16le").toLowerCase().includes(needle)
+                    );
+                  })(bytes, targets.exeName) &&
                   (await yieldToEventLoop(),
-                  repoint(shortcutPath) && ++repairs >= maxRepairsPerFolder)
+                  visit(shortcutPath) && ++repairs >= maxRepairsPerFolder)
                 )
                   break;
               }
             }
-          for (let shortcutPath of locations.shortcuts)
-            (await (0, rootLauncher_1.pathExists)(shortcutPath)) &&
-              (await yieldToEventLoop(), repoint(shortcutPath));
+          for (let shortcutPath of locations.shortcuts) {
+            let bytes = await readBytes(shortcutPath);
+            null != bytes && isShellLink(bytes) && (await yieldToEventLoop(), visit(shortcutPath));
+          }
+          if (unreadable.length > 0 && !0 === options.retryUnreadableLater && !retryScheduled) {
+            retryScheduled = !0;
+            try {
+              !(function (shortcuts, repoint, onWarning) {
+                let state = { quitting: !1 };
+                function isQuitting() {
+                  return state.quitting;
+                }
+                async function retry() {
+                  try {
+                    for (let shortcutPath of shortcuts) {
+                      if ((await yieldToEventLoop(), isQuitting())) return;
+                      let bytes = await readBytes(shortcutPath);
+                      if (isQuitting()) return;
+                      null != bytes && isShellLink(bytes) && repoint(shortcutPath);
+                    }
+                  } catch (e) {
+                    try {
+                      onWarning(
+                        `Retrying unreadable shortcuts failed: ${e instanceof Error ? e.message : String(e)}`,
+                      );
+                    } catch (_) {}
+                  }
+                }
+                let timer = setTimeout(() => {
+                  try {
+                    electron_1.app.removeListener("before-quit", onQuit);
+                  } catch (e) {}
+                  retry();
+                }, exports.RETRY_DELAY_MS);
+                function onQuit() {
+                  (state.quitting = !0), clearTimeout(timer);
+                }
+                timer.unref(),
+                  electron_1.app.once("before-quit", onQuit),
+                  onWarning(
+                    `Will retry ${shortcuts.length} unreadable shortcut(s) in ${exports.RETRY_DELAY_MS / 1e3}s`,
+                  );
+              })(unreadable, repoint, onWarning);
+            } catch (e) {
+              onWarning(
+                `Could not schedule a retry of unreadable shortcuts: ${e instanceof Error ? e.message : String(e)}`,
+              );
+            }
+          }
           return repointed;
         }
         async function repointSquirrelShortcutsToLauncher(
@@ -3526,6 +3613,7 @@ ${err?.stack}`),
           onError,
           onWarning,
           knownFolder,
+          options = {},
         ) {
           try {
             await (0, rootLauncher_1.ensureLauncherInstalled)();
@@ -3543,10 +3631,10 @@ ${err?.stack}`),
                 },
                 onError,
                 onWarning,
+                options,
               )
             : [];
         }
-        exports.MAX_REPAIRS_PER_FOLDER = 500;
       },
       78647(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -141358,7 +141446,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "29d4236a-aa32-5701-ad86-5b8974d16568"));
+      (e._sentryDebugIds[n] = "2436b473-9ccd-59fd-85e2-a2c794718253"));
   } catch (e) {}
 })();
-//# debugId=29d4236a-aa32-5701-ad86-5b8974d16568
+//# debugId=2436b473-9ccd-59fd-85e2-a2c794718253

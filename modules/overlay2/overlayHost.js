@@ -304,6 +304,7 @@
               flushStorage: () => electron_1.default.session.defaultSession.flushStorageData(),
               quit: () => {
                 (appUpdater.macOSUpdateSubmitted = !0),
+                  (appUpdater.skipDestroyOnQuit = !0),
                   electron_1.default.session.defaultSession.flushStorageData(),
                   electron_1.default.app.quit();
               },
@@ -5027,6 +5028,7 @@
         "use strict";
         Object.defineProperty(exports, "__esModule", { value: !0 }),
           (exports.PhoenixInstaller =
+            exports.HOLD_QUERY_TIMEOUT_MS =
             exports.MAX_RETRY_DELAY_MS =
             exports.MIN_RETRY_DELAY_MS =
             exports.PHOENIX_DISTRIBUTION =
@@ -5034,13 +5036,31 @@
         let updater_1 = __webpack_require__(7720);
         (exports.PHOENIX_DISTRIBUTION = "phoenix"),
           (exports.MIN_RETRY_DELAY_MS = 3e5),
-          (exports.MAX_RETRY_DELAY_MS = 216e5);
+          (exports.MAX_RETRY_DELAY_MS = 216e5),
+          (exports.HOLD_QUERY_TIMEOUT_MS = 5e3);
         let PREEMPTED = Symbol("preempted");
+        async function settle(promise) {
+          try {
+            await promise;
+          } catch {}
+        }
+        function destroyUpdater(updater, reason) {
+          try {
+            updater.destroy(reason);
+          } catch (e) {
+            console.error("phoenixInstaller: failed to destroy updater", e);
+          }
+        }
+        async function destroyWhenSettled(updater, request, reason) {
+          await settle(request), destroyUpdater(updater, reason);
+        }
         class PhoenixInstaller {
           _options;
           _now;
           _updater = null;
           _cancel = null;
+          _abandon = null;
+          _abandoned = 0;
           _syncing = !1;
           _stopped = !1;
           _held = !1;
@@ -5079,7 +5099,7 @@
           _cancelInFlight(reason) {
             let cancel = this._cancel,
               updater = this._updater;
-            (this._cancel = null), (this._updater = null), cancel?.();
+            (this._cancel = null), (this._abandon = null), (this._updater = null), cancel?.();
             try {
               updater?.destroy(reason);
             } catch (e) {
@@ -5122,7 +5142,7 @@
           }
           async sync() {
             if (this._stopped) return "unavailable";
-            if (this.running || this._held) return "busy";
+            if (this.running || this._held || this._abandoned > 0) return "busy";
             this._syncing = !0;
             try {
               return await this._sync();
@@ -5158,26 +5178,41 @@
                 let onFatal = (error) => resolve({ fatal: error });
                 updater.once(updater_1.INCONSISTENT_INSTALLER_STATE_ERROR, onFatal),
                   updater.once("unhandled-exception", onFatal);
-              });
+              }),
+              live = !0,
+              run = async () => {
+                let pin = this._loadPin();
+                return (null != pin && (await updater.setPinnedManifest(pin)),
+                live &&
+                  (await updater.updateToLatestWithOptions(
+                    { skip_host_delta: this._skipDeltas, skip_all_module_delta: this._skipDeltas },
+                    (progress) => {
+                      (null != progress.task.HostInstall || null != progress.task.ModuleInstall) &&
+                        progress.state?.Failed != null &&
+                        (this._skipDeltas = !0);
+                    },
+                  ),
+                  live))
+                  ? (await updater.collectGarbage(), "updated")
+                  : "preempted";
+              };
             (this._updater = updater), (this._cancel = cancel);
-            let run = async () => {
-              let pin = this._loadPin();
-              return (
-                null != pin && (await updater.setPinnedManifest(pin)),
-                await updater.updateToLatestWithOptions(
-                  { skip_host_delta: this._skipDeltas, skip_all_module_delta: this._skipDeltas },
-                  (progress) => {
-                    (null != progress.task.HostInstall || null != progress.task.ModuleInstall) &&
-                      progress.state?.Failed != null &&
-                      (this._skipDeltas = !0);
-                  },
-                ),
-                await updater.collectGarbage(),
-                "updated"
-              );
+            let running = run();
+            this._abandon = () => {
+              (live = !1),
+                this._abandoned++,
+                cancel(),
+                (async () => {
+                  await destroyWhenSettled(
+                    updater,
+                    Promise.race([running, fatal]),
+                    "abandoned for a distribution switch",
+                  ),
+                    this._abandoned--;
+                })();
             };
             try {
-              let result = await Promise.race([run(), cancelled, fatal]);
+              let result = await Promise.race([running, cancelled, fatal]);
               if (result === PREEMPTED)
                 return (await this._options.appUpdater.waitForForegroundRequests?.(), "preempted");
               if ("string" != typeof result) throw result.fatal;
@@ -5218,22 +5253,57 @@
             }
           }
           hold() {
-            return ((this._held = !0), this._cancelInFlight(), this._queryInstalledVersion());
+            this._held = !0;
+            let abandon = this._abandon;
+            return (null != abandon &&
+              (console.log("phoenixInstaller: abandoning the pass in flight"),
+              (this._abandon = null),
+              (this._cancel = null),
+              (this._updater = null),
+              abandon()),
+            0 === this._abandoned)
+              ? this._queryInstalledVersion()
+              : null != this._lastInstalledVersion
+                ? Promise.resolve(this._lastInstalledVersion)
+                : this._queryInstalledVersion(
+                    this._options.holdQueryTimeoutMs ?? exports.HOLD_QUERY_TIMEOUT_MS,
+                  );
           }
           installedVersion() {
-            return this.running
+            return this.running || this._abandoned > 0
               ? Promise.resolve(this._lastInstalledVersion)
               : this._queryInstalledVersion();
           }
-          async _queryInstalledVersion() {
+          async _queryInstalledVersion(timeoutMs) {
+            let timer;
             if (this._stopped) return null;
             let updater = null;
             try {
               if (((updater = this._options.createUpdater()), null == updater)) return null;
-              let versions = await updater.queryCurrentVersionsWithOptions({
+              let query = updater.queryCurrentVersionsWithOptions({
                   lock_timeout_ms: updater_1.QUERY_LOCK_TIMEOUT_MS,
                 }),
-                version = versions?.current_host;
+                versions =
+                  null == timeoutMs
+                    ? await query
+                    : await Promise.race([
+                        query,
+                        new Promise((resolve) => {
+                          timer = setTimeout(() => resolve(PREEMPTED), timeoutMs);
+                        }),
+                      ]);
+              if (versions === PREEMPTED) {
+                let pending = updater;
+                return (
+                  (updater = null),
+                  destroyWhenSettled(pending, query),
+                  console.warn(
+                    `phoenixInstaller: the installed version query took over ${timeoutMs} ms`,
+                  ),
+                  null
+                );
+              }
+              let version = versions?.current_host;
               return (
                 (this._lastInstalledVersion =
                   Array.isArray(version) && 3 === version.length ? version : null),
@@ -5246,11 +5316,7 @@
                 null
               );
             } finally {
-              try {
-                updater?.destroy();
-              } catch (e) {
-                console.error("phoenixInstaller: failed to destroy updater", e);
-              }
+              clearTimeout(timer), null != updater && destroyUpdater(updater);
             }
           }
           release() {
@@ -5617,6 +5683,8 @@
                     } catch (error) {
                       console.error("Failed to submit launcher update on quit", error);
                     }
+                  if (instance.skipDestroyOnQuit)
+                    return void console.log("Quitting without stopping the updater");
                   instance.destroy();
                 }
               }),
@@ -6109,6 +6177,7 @@ launch_with_retries "$@"`),
         }
         class Updater extends events_1.EventEmitter {
           macOSUpdateSubmitted = !1;
+          skipDestroyOnQuit = !1;
           committedHostVersion;
           committedModules;
           committedModulePaths;
@@ -12587,7 +12656,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "2633d9eb-26eb-5c06-a5ef-c551d22b1e2a"));
+      (e._sentryDebugIds[n] = "47f72c0c-b7dd-5177-828a-e5170251ad7c"));
   } catch (e) {}
 })();
-//# debugId=2633d9eb-26eb-5c06-a5ef-c551d22b1e2a
+//# debugId=47f72c0c-b7dd-5177-828a-e5170251ad7c

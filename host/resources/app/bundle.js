@@ -6372,6 +6372,7 @@ ${err?.stack}`),
             exports.TASK_STATE_WAITING =
             exports.TASK_STATE_FAILED =
             exports.TASK_STATE_COMPLETE =
+            exports.QUERY_LOCK_TIMEOUT_MS =
             exports.MACOS_OPEN_AFTER_QUIT_SCRIPT =
             exports.MACOS_RELAUNCH_SCRIPT =
               void 0),
@@ -6768,6 +6769,7 @@ launch_with_retries "$@"`),
             throw Error("Invalid macOS launcher bundle path");
           return { kind: "bundle", bundlePath };
         }
+        exports.QUERY_LOCK_TIMEOUT_MS = 15e3;
         let MACOS_FORWARDED_ENV = [
           "HOME",
           "DISCORD_USER_DATA_DIR",
@@ -6954,6 +6956,7 @@ launch_with_retries "$@"`),
           hasEmittedUnhandledException;
           nativeUpdater;
           _foregroundRequests = 0;
+          runningMetadataVersion = null;
           constructor(options) {
             super();
             let nativeUpdaterModule = options.nativeUpdaterModule;
@@ -7440,8 +7443,9 @@ launch_with_retries "$@"`),
           collectGarbage() {
             return this._sendRequest("CollectGarbage");
           }
-          setRunningManifest(manifest) {
-            return this._sendRequest({ SetManifests: ["Running", manifest] });
+          async setRunningManifest(manifest) {
+            let result = await this._sendRequest({ SetManifests: ["Running", manifest] });
+            return ((this.runningMetadataVersion = manifest?.metadata_version ?? null), result);
           }
           setPinnedManifestSync(manifest) {
             return this._handleSyncResponse(
@@ -7487,7 +7491,9 @@ launch_with_retries "$@"`),
             relaunchThroughLauncher(this);
           }
           quitAndInstallUpdates() {
-            this.committedHostVersion = this.queryCurrentVersionsSync().current_host;
+            this.committedHostVersion = this.queryCurrentVersionsWithOptionsSync({
+              lock_timeout_ms: exports.QUERY_LOCK_TIMEOUT_MS,
+            }).current_host;
             let platform = getUpdaterPlatformName(process_1.default.platform),
               hostExePath = this._getHostExePath(platform);
             this._hostUpdateNeeded(platform, hostExePath, {})
@@ -141098,7 +141104,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "5940a570-1a5a-5c60-adeb-1c2684604bd1"));
+      (e._sentryDebugIds[n] = "c7369da9-2f79-55f0-b866-4c0a1c2371f2"));
   } catch (e) {}
 })();
-//# debugId=5940a570-1a5a-5c60-adeb-1c2684604bd1
+//# debugId=c7369da9-2f79-55f0-b866-4c0a1c2371f2

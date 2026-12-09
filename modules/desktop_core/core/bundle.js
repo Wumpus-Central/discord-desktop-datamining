@@ -1009,12 +1009,20 @@
           DiscordIPC_1.DiscordIPC.main.on(DiscordIPC_1.IPCEvents.APP_GET_BUILD_NUMBER, (event) => {
             let newUpdater = injectedUpdater?.getUpdater();
             if (null != newUpdater) {
-              let version;
-              event.returnValue =
-                null !=
-                (version = newUpdater.queryCurrentVersionsWithOptionsSync({})).running_update
+              event.returnValue = (function (updater) {
+                let version;
+                if (null != updater.runningMetadataVersion) return updater.runningMetadataVersion;
+                try {
+                  version = updater.queryCurrentVersionsWithOptionsSync({
+                    lock_timeout_ms: Updater.QUERY_LOCK_TIMEOUT_MS,
+                  });
+                } catch {
+                  return null;
+                }
+                return null != version.running_update
                   ? version.running_update.metadata_version
-                  : version.last_successful_update.metadata_version;
+                  : (version.last_successful_update?.metadata_version ?? null);
+              })(newUpdater);
               return;
             }
             event.returnValue = null;
@@ -11986,7 +11994,9 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             let updater = null;
             try {
               if (((updater = this._options.createUpdater()), null == updater)) return null;
-              let versions = await updater.queryCurrentVersions(),
+              let versions = await updater.queryCurrentVersionsWithOptions({
+                  lock_timeout_ms: updater_1.QUERY_LOCK_TIMEOUT_MS,
+                }),
                 version = versions?.current_host;
               return (
                 (this._lastInstalledVersion =
@@ -12292,6 +12302,7 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             exports.TASK_STATE_WAITING =
             exports.TASK_STATE_FAILED =
             exports.TASK_STATE_COMPLETE =
+            exports.QUERY_LOCK_TIMEOUT_MS =
             exports.MACOS_OPEN_AFTER_QUIT_SCRIPT =
             exports.MACOS_RELAUNCH_SCRIPT =
               void 0),
@@ -12688,6 +12699,7 @@ launch_with_retries "$@"`),
             throw Error("Invalid macOS launcher bundle path");
           return { kind: "bundle", bundlePath };
         }
+        exports.QUERY_LOCK_TIMEOUT_MS = 15e3;
         let MACOS_FORWARDED_ENV = [
           "HOME",
           "DISCORD_USER_DATA_DIR",
@@ -12874,6 +12886,7 @@ launch_with_retries "$@"`),
           hasEmittedUnhandledException;
           nativeUpdater;
           _foregroundRequests = 0;
+          runningMetadataVersion = null;
           constructor(options) {
             super();
             let nativeUpdaterModule = options.nativeUpdaterModule;
@@ -13360,8 +13373,9 @@ launch_with_retries "$@"`),
           collectGarbage() {
             return this._sendRequest("CollectGarbage");
           }
-          setRunningManifest(manifest) {
-            return this._sendRequest({ SetManifests: ["Running", manifest] });
+          async setRunningManifest(manifest) {
+            let result = await this._sendRequest({ SetManifests: ["Running", manifest] });
+            return ((this.runningMetadataVersion = manifest?.metadata_version ?? null), result);
           }
           setPinnedManifestSync(manifest) {
             return this._handleSyncResponse(
@@ -13407,7 +13421,9 @@ launch_with_retries "$@"`),
             relaunchThroughLauncher(this);
           }
           quitAndInstallUpdates() {
-            this.committedHostVersion = this.queryCurrentVersionsSync().current_host;
+            this.committedHostVersion = this.queryCurrentVersionsWithOptionsSync({
+              lock_timeout_ms: exports.QUERY_LOCK_TIMEOUT_MS,
+            }).current_host;
             let platform = getUpdaterPlatformName(process_1.default.platform),
               hostExePath = this._getHostExePath(platform);
             this._hostUpdateNeeded(platform, hostExePath, {})
@@ -20512,7 +20528,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "7b219f05-4c2f-5c34-a589-b8cdb976db15"));
+      (e._sentryDebugIds[n] = "85d71433-d4ad-5cdd-8128-a5194e516b44"));
   } catch (e) {}
 })();
-//# debugId=7b219f05-4c2f-5c34-a589-b8cdb976db15
+//# debugId=85d71433-d4ad-5cdd-8128-a5194e516b44

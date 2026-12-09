@@ -5179,6 +5179,7 @@ ${err?.stack}`),
           (exports.macOSLauncherBundleVersion = macOSLauncherBundleVersion);
         let child_process_1 = __importDefault(__webpack_require__(35317)),
           fs_1 = __importDefault(__webpack_require__(79896)),
+          os_1 = __importDefault(__webpack_require__(70857)),
           path_1 = __importDefault(__webpack_require__(16928)),
           launcherSettings_1 = __webpack_require__(94247);
         (exports.FINISH_WAIT_MS = 8e3),
@@ -5202,25 +5203,52 @@ ${err?.stack}`),
           }
           return path_1.default.join(buildPath, path_1.default.basename(execPath));
         }
-        async function launcherPhoenixVersion(rootPath) {
-          var text;
-          let text1, parts;
+        function parseHostVersion(text) {
+          let parts = text?.split(".");
+          return parts?.length === 3 &&
+            parts.every((part) => /^(0|[1-9][0-9]*)$/.test(part) && 0xffffffff >= Number(part))
+            ? parts.map(Number)
+            : null;
+        }
+        async function matchesLauncherConfig(file, releaseChannel, execPath, requireVersion = !1) {
+          let text;
           try {
-            text1 = await fs_1.default.promises.readFile(
+            text = await fs_1.default.promises.readFile(file, "utf8");
+          } catch {
+            return !1;
+          }
+          if (
+            !text.split("\n").every((raw) => {
+              let line = raw.trim();
+              return (
+                "" === line ||
+                line.startsWith("#") ||
+                /^(channel|executable|version|repository)[ \t]*=[ \t]*"/.test(line)
+              );
+            })
+          )
+            return !1;
+          let version = (0, launcherSettings_1.rootString)(text, "version");
+          return (
+            ["stable", "canary", "ptb", "development"].includes(releaseChannel) &&
+            (0, launcherSettings_1.rootString)(text, "channel") === releaseChannel &&
+            (0, launcherSettings_1.rootString)(text, "executable") ===
+              path_1.default.basename(execPath) &&
+            (!requireVersion || null != version) &&
+            (null == version || null != parseHostVersion(version))
+          );
+        }
+        async function launcherPhoenixVersion(rootPath) {
+          let text;
+          try {
+            text = await fs_1.default.promises.readFile(
               path_1.default.join(rootPath, "install-state", "phoenix.toml"),
               "utf8",
             );
           } catch {
             return null;
           }
-          return (
-            (text = (0, launcherSettings_1.rootString)(text1, "next")),
-            (parts = text?.split(".")),
-            parts?.length === 3 &&
-            parts.every((part) => /^(0|[1-9][0-9]*)$/.test(part) && 0xffffffff >= Number(part))
-              ? parts.map(Number)
-              : null
-          );
+          return parseHostVersion((0, launcherSettings_1.rootString)(text, "next"));
         }
         async function launcherCapabilityVersion(file) {
           let bytes;
@@ -5241,10 +5269,47 @@ ${err?.stack}`),
             end++;
           return end > start && 59 === bytes[end] ? Number(bytes.toString("ascii", start, end)) : 0;
         }
-        async function macOSLauncherBundleVersion(env, execPath) {
-          let bundle,
-            hint = env.DISCORD_LAUNCHER_BUNDLE_PATH;
-          if (null == hint || !path_1.default.isAbsolute(hint)) return 0;
+        async function macOSLauncherBundleVersion(env, execPath, releaseChannel) {
+          let hint = env.DISCORD_LAUNCHER_BUNDLE_PATH;
+          if (null != hint && "" !== hint) return macOSBundleVersion(hint, execPath);
+          let bundle = appBundle(execPath);
+          if (null == bundle) return 0;
+          for (let directory of [
+            "/Applications",
+            path_1.default.join(os_1.default.homedir(), "Applications"),
+          ]) {
+            let version = await macOSBundleVersion(
+              path_1.default.join(directory, path_1.default.basename(bundle)),
+              execPath,
+              releaseChannel,
+            );
+            if (version >= exports.MIN_SWITCH_LAUNCHER_VERSION) return version;
+          }
+          return 0;
+        }
+        function macOSBundleIdentifier(bundle) {
+          return new Promise((resolve) => {
+            child_process_1.default.execFile(
+              "/usr/bin/plutil",
+              [
+                "-extract",
+                "CFBundleIdentifier",
+                "raw",
+                "-o",
+                "-",
+                path_1.default.join(bundle, "Contents", "Info.plist"),
+              ],
+              { encoding: "utf8" },
+              (error, stdout) => {
+                let identifier = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+                resolve(null == error && "" !== identifier ? identifier : null);
+              },
+            );
+          });
+        }
+        async function macOSBundleVersion(hint, execPath, releaseChannel) {
+          let bundle;
+          if (!path_1.default.isAbsolute(hint)) return 0;
           try {
             if (
               ((bundle = await fs_1.default.promises.realpath(hint)),
@@ -5256,18 +5321,33 @@ ${err?.stack}`),
           }
           if (
             ".app" !== path_1.default.extname(bundle) ||
-            bundle.split(path_1.default.sep).some((part) => APP_HOST_DIRECTORY.test(part))
+            bundle.split(path_1.default.sep).some((part) => APP_HOST_DIRECTORY.test(part)) ||
+            (null != releaseChannel &&
+              !(await matchesLauncherConfig(
+                path_1.default.join(bundle, "Contents", "Resources", "launcher.conf"),
+                releaseChannel,
+                execPath,
+                !0,
+              )))
           )
             return 0;
           let executable = path_1.default.join(
-            bundle,
-            "Contents",
-            "MacOS",
-            path_1.default.basename(execPath),
-          );
-          return (await isExecutableFile(executable, "darwin"))
-            ? launcherCapabilityVersion(executable)
-            : 0;
+              bundle,
+              "Contents",
+              "MacOS",
+              path_1.default.basename(execPath),
+            ),
+            version = (await isExecutableFile(executable, "darwin"))
+              ? await launcherCapabilityVersion(executable)
+              : 0;
+          if (null != releaseChannel) {
+            if (version < exports.MIN_SWITCH_LAUNCHER_VERSION) return 0;
+            let running = appBundle(execPath),
+              identifier = null != running ? await macOSBundleIdentifier(running) : null;
+            if (null == identifier || identifier !== (await macOSBundleIdentifier(bundle)))
+              return 0;
+          }
+          return version;
         }
         async function isExecutableFile(file, platform) {
           try {
@@ -5433,12 +5513,12 @@ ${err?.stack}`),
             (this._state = "idle"), this._options.phoenix.release();
           }
           async _isLauncherReady(build) {
-            let { platform, env, execPath } = this._options;
+            let { platform, env, execPath, releaseChannel } = this._options;
             if ("darwin" !== platform) {
               let target = await this._launchTarget(build);
               return null != target && "outdated" !== target;
             }
-            let version = await macOSLauncherBundleVersion(env, execPath);
+            let version = await macOSLauncherBundleVersion(env, execPath, releaseChannel);
             return version < exports.MIN_SWITCH_LAUNCHER_VERSION
               ? (console.warn(
                   `distributionSwitch: the macOS launcher is capability version ${version}, and switching needs ${exports.MIN_SWITCH_LAUNCHER_VERSION}`,
@@ -5448,7 +5528,7 @@ ${err?.stack}`),
           }
           async _launchTarget(build) {
             let launcher,
-              { platform, rootPath, execPath, env } = this._options;
+              { platform, rootPath, execPath, releaseChannel, env } = this._options;
             if ("darwin" === platform) {
               let launcher = null;
               try {
@@ -5476,22 +5556,57 @@ ${err?.stack}`),
                 ? { executable: build, throughLauncher: !1, macOSBundle: bundle }
                 : null;
             }
+            let version = 0;
             if ("win32" === platform) {
               if (
                 ((launcher = path_1.default.join(rootPath, path_1.default.basename(execPath))),
                 !(await isExecutableFile(launcher, platform)))
               )
                 return null;
+              version = await launcherCapabilityVersion(launcher);
             } else {
-              let candidate = env.DISCORD_LAUNCHER_PATH;
-              launcher =
-                null != candidate &&
-                path_1.default.isAbsolute(candidate) &&
-                (await isExecutableFile(candidate, platform))
-                  ? candidate
-                  : null;
+              let hint = env.DISCORD_LAUNCHER_PATH,
+                hasHint = null != hint && "" !== hint,
+                suffix = /^Discord([A-Za-z]*)$/.exec(path_1.default.basename(execPath))?.[1],
+                packageName =
+                  null != suffix
+                    ? `discord${"" === suffix ? "" : `-${suffix.toLowerCase()}`}`
+                    : null;
+              for (let candidate of ((launcher = null),
+              hasHint
+                ? [hint]
+                : null != packageName
+                  ? [
+                      path_1.default.join("/usr/share", packageName, packageName),
+                      path_1.default.join("/opt", packageName, packageName),
+                      path_1.default.join("/usr/bin", packageName),
+                    ]
+                  : [])) {
+                if (!path_1.default.isAbsolute(candidate)) continue;
+                let executable = candidate;
+                if (!hasHint) {
+                  try {
+                    executable = await fs_1.default.promises.realpath(candidate);
+                  } catch {
+                    continue;
+                  }
+                  if (
+                    !(await matchesLauncherConfig(
+                      path_1.default.join(path_1.default.dirname(executable), "launcher.conf"),
+                      releaseChannel,
+                      execPath,
+                    ))
+                  )
+                    continue;
+                }
+                if (await isExecutableFile(executable, platform)) {
+                  let capability = await launcherCapabilityVersion(executable);
+                  if (!hasHint && capability < exports.MIN_SWITCH_LAUNCHER_VERSION) continue;
+                  (launcher = executable), (version = capability);
+                  break;
+                }
+              }
             }
-            let version = null != launcher ? await launcherCapabilityVersion(launcher) : 0;
             return null == launcher || version < exports.MIN_SWITCH_LAUNCHER_VERSION
               ? (console.warn(
                   `distributionSwitch: the root launcher is capability version ${version}, and switching needs ${exports.MIN_SWITCH_LAUNCHER_VERSION}`,
@@ -140795,7 +140910,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "01d93c16-26ff-57c4-a362-0775d594735d"));
+      (e._sentryDebugIds[n] = "e8db8bcc-01a7-5cce-85cd-8f0e5d48bfc4"));
   } catch (e) {}
 })();
-//# debugId=01d93c16-26ff-57c4-a362-0775d594735d
+//# debugId=e8db8bcc-01a7-5cce-85cd-8f0e5d48bfc4

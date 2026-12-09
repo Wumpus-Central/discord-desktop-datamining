@@ -938,6 +938,7 @@
               rootPath: appUpdater.rootPath,
               platform: process1.platform,
               execPath: process1.execPath,
+              releaseChannel: injectedBuildInfo.releaseChannel,
               env: process1.env,
               phoenix: installer,
               macOSLauncherBundle: () => Updater.getMacOSLauncherBundle(appUpdater),
@@ -1002,12 +1003,20 @@
           DiscordIPC_1.DiscordIPC.main.on(DiscordIPC_1.IPCEvents.APP_GET_BUILD_NUMBER, (event) => {
             let newUpdater = injectedUpdater?.getUpdater();
             if (null != newUpdater) {
-              let version;
-              event.returnValue =
-                null !=
-                (version = newUpdater.queryCurrentVersionsWithOptionsSync({})).running_update
+              event.returnValue = (function (updater) {
+                let version;
+                if (null != updater.runningMetadataVersion) return updater.runningMetadataVersion;
+                try {
+                  version = updater.queryCurrentVersionsWithOptionsSync({
+                    lock_timeout_ms: Updater.QUERY_LOCK_TIMEOUT_MS,
+                  });
+                } catch {
+                  return null;
+                }
+                return null != version.running_update
                   ? version.running_update.metadata_version
-                  : version.last_successful_update.metadata_version;
+                  : (version.last_successful_update?.metadata_version ?? null);
+              })(newUpdater);
               return;
             }
             event.returnValue = null;
@@ -6950,7 +6959,7 @@
           fs_1 = __importDefault(__webpack_require__(79896)),
           path_1 = __importDefault(__webpack_require__(16928)),
           url_1 = __importDefault(__webpack_require__(87016)),
-          Backoff_1 = __importDefault(__webpack_require__(55072)),
+          Backoff_1 = __importDefault(__webpack_require__(15880)),
           backgroundLaunch_1 = __webpack_require__(38733),
           securityUtils_1 = __webpack_require__(13711),
           updater_1 = __webpack_require__(98713),
@@ -7801,6 +7810,73 @@
             }
           });
       },
+      15880(__unused_rspack_module, exports) {
+        "use strict";
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.default = class {
+            min;
+            max;
+            jitter;
+            _current;
+            _timeoutId;
+            _callback;
+            _fails = 0;
+            constructor(min = 500, max = null, jitter = !0) {
+              if (min <= 0)
+                throw Error(
+                  "Backoff min value must be greater than zero or backoff will never back-off.",
+                );
+              (this.min = min),
+                (this.max = null != max ? max : 10 * min),
+                (this.jitter = jitter),
+                (this._current = min);
+            }
+            get fails() {
+              return this._fails;
+            }
+            get current() {
+              return this._current;
+            }
+            get pending() {
+              return null != this._timeoutId;
+            }
+            succeed() {
+              this.cancel(), (this._fails = 0), (this._current = this.min);
+            }
+            fail(callback, minDelayMs) {
+              this._fails += 1;
+              let delay = 2 * this._current;
+              this.jitter && (delay *= Math.random()),
+                (this._current = Math.min(this._current + delay, this.max));
+              let scheduledDelay =
+                null != minDelayMs && minDelayMs > this._current ? minDelayMs : this._current;
+              if (null != callback) {
+                if (null != this._timeoutId)
+                  if (this._callback !== callback) throw Error("callback already pending");
+                  else this.cancel();
+                (this._callback = callback),
+                  (this._timeoutId = setTimeout(() => {
+                    try {
+                      null != callback && callback();
+                    } finally {
+                      this.cancel();
+                    }
+                  }, scheduledDelay));
+              }
+              return scheduledDelay;
+            }
+            failAsync(minDelayMs) {
+              return new Promise((resolve) => {
+                this.fail(() => resolve(), minDelayMs);
+              });
+            }
+            cancel() {
+              (this._callback = null),
+                null != this._timeoutId &&
+                  (clearTimeout(this._timeoutId), (this._timeoutId = null));
+            }
+          });
+      },
       91796(__unused_rspack_module, exports) {
         "use strict";
         var DeviceType, DeviceType1;
@@ -8094,7 +8170,7 @@
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }), (exports.ntpClock = void 0);
         let node_dgram_1 = __importDefault(__webpack_require__(41314)),
-          Backoff_1 = __importDefault(__webpack_require__(55072)),
+          Backoff_1 = __importDefault(__webpack_require__(15880)),
           logger_1 = __webpack_require__(51556),
           ntpProtocol_1 = __webpack_require__(106),
           ntpLogger = logger_1.logger.createLogger("ntp_clock");
@@ -9504,60 +9580,6 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             }
           });
       },
-      55072(__unused_rspack_module, exports) {
-        "use strict";
-        Object.defineProperty(exports, "__esModule", { value: !0 }),
-          (exports.default = class {
-            min;
-            max;
-            jitter;
-            _current;
-            _timeoutId;
-            _fails;
-            constructor(min = 500, max = null, jitter = !0) {
-              (this.min = min),
-                (this.max = null != max ? max : 10 * min),
-                (this.jitter = jitter),
-                (this._current = min),
-                (this._timeoutId = null),
-                (this._fails = 0);
-            }
-            get fails() {
-              return this._fails;
-            }
-            get current() {
-              return this._current;
-            }
-            get pending() {
-              return null != this._timeoutId;
-            }
-            succeed() {
-              this.cancel(), (this._fails = 0), (this._current = this.min);
-            }
-            fail(callback) {
-              this._fails += 1;
-              let delay = 2 * this._current;
-              if (
-                (this.jitter && (delay *= Math.random()),
-                (this._current = Math.min(this._current + delay, this.max)),
-                null != callback)
-              ) {
-                if (null != this._timeoutId) throw Error("callback already pending");
-                this._timeoutId = setTimeout(() => {
-                  try {
-                    null != callback && callback();
-                  } finally {
-                    this._timeoutId = null;
-                  }
-                }, this._current);
-              }
-              return this._current;
-            }
-            cancel() {
-              null != this._timeoutId && (clearTimeout(this._timeoutId), (this._timeoutId = null));
-            }
-          });
-      },
       44719(__unused_rspack_module, exports) {
         "use strict";
         Object.defineProperty(exports, "__esModule", { value: !0 }),
@@ -10766,6 +10788,7 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           (exports.macOSLauncherBundleVersion = macOSLauncherBundleVersion);
         let child_process_1 = __importDefault(__webpack_require__(35317)),
           fs_1 = __importDefault(__webpack_require__(79896)),
+          os_1 = __importDefault(__webpack_require__(70857)),
           path_1 = __importDefault(__webpack_require__(16928)),
           launcherSettings_1 = __webpack_require__(94247);
         (exports.FINISH_WAIT_MS = 8e3),
@@ -10789,25 +10812,52 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           }
           return path_1.default.join(buildPath, path_1.default.basename(execPath));
         }
-        async function launcherPhoenixVersion(rootPath) {
-          var text;
-          let text1, parts;
+        function parseHostVersion(text) {
+          let parts = text?.split(".");
+          return parts?.length === 3 &&
+            parts.every((part) => /^(0|[1-9][0-9]*)$/.test(part) && 0xffffffff >= Number(part))
+            ? parts.map(Number)
+            : null;
+        }
+        async function matchesLauncherConfig(file, releaseChannel, execPath, requireVersion = !1) {
+          let text;
           try {
-            text1 = await fs_1.default.promises.readFile(
+            text = await fs_1.default.promises.readFile(file, "utf8");
+          } catch {
+            return !1;
+          }
+          if (
+            !text.split("\n").every((raw) => {
+              let line = raw.trim();
+              return (
+                "" === line ||
+                line.startsWith("#") ||
+                /^(channel|executable|version|repository)[ \t]*=[ \t]*"/.test(line)
+              );
+            })
+          )
+            return !1;
+          let version = (0, launcherSettings_1.rootString)(text, "version");
+          return (
+            ["stable", "canary", "ptb", "development"].includes(releaseChannel) &&
+            (0, launcherSettings_1.rootString)(text, "channel") === releaseChannel &&
+            (0, launcherSettings_1.rootString)(text, "executable") ===
+              path_1.default.basename(execPath) &&
+            (!requireVersion || null != version) &&
+            (null == version || null != parseHostVersion(version))
+          );
+        }
+        async function launcherPhoenixVersion(rootPath) {
+          let text;
+          try {
+            text = await fs_1.default.promises.readFile(
               path_1.default.join(rootPath, "install-state", "phoenix.toml"),
               "utf8",
             );
           } catch {
             return null;
           }
-          return (
-            (text = (0, launcherSettings_1.rootString)(text1, "next")),
-            (parts = text?.split(".")),
-            parts?.length === 3 &&
-            parts.every((part) => /^(0|[1-9][0-9]*)$/.test(part) && 0xffffffff >= Number(part))
-              ? parts.map(Number)
-              : null
-          );
+          return parseHostVersion((0, launcherSettings_1.rootString)(text, "next"));
         }
         async function launcherCapabilityVersion(file) {
           let bytes;
@@ -10828,10 +10878,47 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             end++;
           return end > start && 59 === bytes[end] ? Number(bytes.toString("ascii", start, end)) : 0;
         }
-        async function macOSLauncherBundleVersion(env, execPath) {
-          let bundle,
-            hint = env.DISCORD_LAUNCHER_BUNDLE_PATH;
-          if (null == hint || !path_1.default.isAbsolute(hint)) return 0;
+        async function macOSLauncherBundleVersion(env, execPath, releaseChannel) {
+          let hint = env.DISCORD_LAUNCHER_BUNDLE_PATH;
+          if (null != hint && "" !== hint) return macOSBundleVersion(hint, execPath);
+          let bundle = appBundle(execPath);
+          if (null == bundle) return 0;
+          for (let directory of [
+            "/Applications",
+            path_1.default.join(os_1.default.homedir(), "Applications"),
+          ]) {
+            let version = await macOSBundleVersion(
+              path_1.default.join(directory, path_1.default.basename(bundle)),
+              execPath,
+              releaseChannel,
+            );
+            if (version >= exports.MIN_SWITCH_LAUNCHER_VERSION) return version;
+          }
+          return 0;
+        }
+        function macOSBundleIdentifier(bundle) {
+          return new Promise((resolve) => {
+            child_process_1.default.execFile(
+              "/usr/bin/plutil",
+              [
+                "-extract",
+                "CFBundleIdentifier",
+                "raw",
+                "-o",
+                "-",
+                path_1.default.join(bundle, "Contents", "Info.plist"),
+              ],
+              { encoding: "utf8" },
+              (error, stdout) => {
+                let identifier = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+                resolve(null == error && "" !== identifier ? identifier : null);
+              },
+            );
+          });
+        }
+        async function macOSBundleVersion(hint, execPath, releaseChannel) {
+          let bundle;
+          if (!path_1.default.isAbsolute(hint)) return 0;
           try {
             if (
               ((bundle = await fs_1.default.promises.realpath(hint)),
@@ -10843,18 +10930,33 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           }
           if (
             ".app" !== path_1.default.extname(bundle) ||
-            bundle.split(path_1.default.sep).some((part) => APP_HOST_DIRECTORY.test(part))
+            bundle.split(path_1.default.sep).some((part) => APP_HOST_DIRECTORY.test(part)) ||
+            (null != releaseChannel &&
+              !(await matchesLauncherConfig(
+                path_1.default.join(bundle, "Contents", "Resources", "launcher.conf"),
+                releaseChannel,
+                execPath,
+                !0,
+              )))
           )
             return 0;
           let executable = path_1.default.join(
-            bundle,
-            "Contents",
-            "MacOS",
-            path_1.default.basename(execPath),
-          );
-          return (await isExecutableFile(executable, "darwin"))
-            ? launcherCapabilityVersion(executable)
-            : 0;
+              bundle,
+              "Contents",
+              "MacOS",
+              path_1.default.basename(execPath),
+            ),
+            version = (await isExecutableFile(executable, "darwin"))
+              ? await launcherCapabilityVersion(executable)
+              : 0;
+          if (null != releaseChannel) {
+            if (version < exports.MIN_SWITCH_LAUNCHER_VERSION) return 0;
+            let running = appBundle(execPath),
+              identifier = null != running ? await macOSBundleIdentifier(running) : null;
+            if (null == identifier || identifier !== (await macOSBundleIdentifier(bundle)))
+              return 0;
+          }
+          return version;
         }
         async function isExecutableFile(file, platform) {
           try {
@@ -11020,12 +11122,12 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             (this._state = "idle"), this._options.phoenix.release();
           }
           async _isLauncherReady(build) {
-            let { platform, env, execPath } = this._options;
+            let { platform, env, execPath, releaseChannel } = this._options;
             if ("darwin" !== platform) {
               let target = await this._launchTarget(build);
               return null != target && "outdated" !== target;
             }
-            let version = await macOSLauncherBundleVersion(env, execPath);
+            let version = await macOSLauncherBundleVersion(env, execPath, releaseChannel);
             return version < exports.MIN_SWITCH_LAUNCHER_VERSION
               ? (console.warn(
                   `distributionSwitch: the macOS launcher is capability version ${version}, and switching needs ${exports.MIN_SWITCH_LAUNCHER_VERSION}`,
@@ -11035,7 +11137,7 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           }
           async _launchTarget(build) {
             let launcher,
-              { platform, rootPath, execPath, env } = this._options;
+              { platform, rootPath, execPath, releaseChannel, env } = this._options;
             if ("darwin" === platform) {
               let launcher = null;
               try {
@@ -11063,22 +11165,57 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
                 ? { executable: build, throughLauncher: !1, macOSBundle: bundle }
                 : null;
             }
+            let version = 0;
             if ("win32" === platform) {
               if (
                 ((launcher = path_1.default.join(rootPath, path_1.default.basename(execPath))),
                 !(await isExecutableFile(launcher, platform)))
               )
                 return null;
+              version = await launcherCapabilityVersion(launcher);
             } else {
-              let candidate = env.DISCORD_LAUNCHER_PATH;
-              launcher =
-                null != candidate &&
-                path_1.default.isAbsolute(candidate) &&
-                (await isExecutableFile(candidate, platform))
-                  ? candidate
-                  : null;
+              let hint = env.DISCORD_LAUNCHER_PATH,
+                hasHint = null != hint && "" !== hint,
+                suffix = /^Discord([A-Za-z]*)$/.exec(path_1.default.basename(execPath))?.[1],
+                packageName =
+                  null != suffix
+                    ? `discord${"" === suffix ? "" : `-${suffix.toLowerCase()}`}`
+                    : null;
+              for (let candidate of ((launcher = null),
+              hasHint
+                ? [hint]
+                : null != packageName
+                  ? [
+                      path_1.default.join("/usr/share", packageName, packageName),
+                      path_1.default.join("/opt", packageName, packageName),
+                      path_1.default.join("/usr/bin", packageName),
+                    ]
+                  : [])) {
+                if (!path_1.default.isAbsolute(candidate)) continue;
+                let executable = candidate;
+                if (!hasHint) {
+                  try {
+                    executable = await fs_1.default.promises.realpath(candidate);
+                  } catch {
+                    continue;
+                  }
+                  if (
+                    !(await matchesLauncherConfig(
+                      path_1.default.join(path_1.default.dirname(executable), "launcher.conf"),
+                      releaseChannel,
+                      execPath,
+                    ))
+                  )
+                    continue;
+                }
+                if (await isExecutableFile(executable, platform)) {
+                  let capability = await launcherCapabilityVersion(executable);
+                  if (!hasHint && capability < exports.MIN_SWITCH_LAUNCHER_VERSION) continue;
+                  (launcher = executable), (version = capability);
+                  break;
+                }
+              }
             }
-            let version = null != launcher ? await launcherCapabilityVersion(launcher) : 0;
             return null == launcher || version < exports.MIN_SWITCH_LAUNCHER_VERSION
               ? (console.warn(
                   `distributionSwitch: the root launcher is capability version ${version}, and switching needs ${exports.MIN_SWITCH_LAUNCHER_VERSION}`,
@@ -11851,7 +11988,9 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             let updater = null;
             try {
               if (((updater = this._options.createUpdater()), null == updater)) return null;
-              let versions = await updater.queryCurrentVersions(),
+              let versions = await updater.queryCurrentVersionsWithOptions({
+                  lock_timeout_ms: updater_1.QUERY_LOCK_TIMEOUT_MS,
+                }),
                 version = versions?.current_host;
               return (
                 (this._lastInstalledVersion =
@@ -11962,11 +12101,14 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             return mod && mod.__esModule ? mod : { default: mod };
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
-          (exports.USE_PINNED_UPDATE_MANIFEST = void 0),
+          (exports.USE_PINNED_PHOENIX_UPDATE_MANIFEST = exports.USE_PINNED_UPDATE_MANIFEST =
+            void 0),
           (exports.pinnedManifestFileName = pinnedManifestFileName),
+          (exports.pinnedManifestSettingKey = pinnedManifestSettingKey),
           (exports.loadDistributionPin = function (settings, userData, distribution) {
             let text;
-            if (!settings?.get(exports.USE_PINNED_UPDATE_MANIFEST) || null == userData) return null;
+            if (!settings?.get(pinnedManifestSettingKey(distribution)) || null == userData)
+              return null;
             try {
               text = fs_1.default.readFileSync(
                 path_1.default.join(userData, pinnedManifestFileName(distribution)),
@@ -11983,9 +12125,15 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
         function pinnedManifestFileName(distribution) {
           return "app" === distribution
             ? "pinned_update.json"
-            : `pinned_update.${distribution}.json`;
+            : `pinned_${distribution}_update.json`;
         }
-        exports.USE_PINNED_UPDATE_MANIFEST = "USE_PINNED_UPDATE_MANIFEST";
+        function pinnedManifestSettingKey(distribution) {
+          return "app" === distribution
+            ? exports.USE_PINNED_UPDATE_MANIFEST
+            : `USE_PINNED_${distribution.toUpperCase()}_UPDATE_MANIFEST`;
+        }
+        (exports.USE_PINNED_UPDATE_MANIFEST = "USE_PINNED_UPDATE_MANIFEST"),
+          (exports.USE_PINNED_PHOENIX_UPDATE_MANIFEST = "USE_PINNED_PHOENIX_UPDATE_MANIFEST");
       },
       1720(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -12148,6 +12296,7 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             exports.TASK_STATE_WAITING =
             exports.TASK_STATE_FAILED =
             exports.TASK_STATE_COMPLETE =
+            exports.QUERY_LOCK_TIMEOUT_MS =
             exports.MACOS_OPEN_AFTER_QUIT_SCRIPT =
             exports.MACOS_RELAUNCH_SCRIPT =
               void 0),
@@ -12392,6 +12541,7 @@ exec /usr/bin/open -n -a "$@"`);
             throw Error("Invalid macOS launcher bundle path");
           return { kind: "bundle", bundlePath };
         }
+        exports.QUERY_LOCK_TIMEOUT_MS = 15e3;
         let MACOS_FORWARDED_ENV = [
           "HOME",
           "DISCORD_USER_DATA_DIR",
@@ -12551,6 +12701,7 @@ exec /usr/bin/open -n -a "$@"`);
           hasEmittedUnhandledException;
           nativeUpdater;
           _foregroundRequests = 0;
+          runningMetadataVersion = null;
           constructor(options) {
             super();
             let nativeUpdaterModule = options.nativeUpdaterModule;
@@ -13028,8 +13179,9 @@ exec /usr/bin/open -n -a "$@"`);
           collectGarbage() {
             return this._sendRequest("CollectGarbage");
           }
-          setRunningManifest(manifest) {
-            return this._sendRequest({ SetManifests: ["Running", manifest] });
+          async setRunningManifest(manifest) {
+            let result = await this._sendRequest({ SetManifests: ["Running", manifest] });
+            return ((this.runningMetadataVersion = manifest?.metadata_version ?? null), result);
           }
           setPinnedManifestSync(manifest) {
             return this._handleSyncResponse(
@@ -13075,7 +13227,9 @@ exec /usr/bin/open -n -a "$@"`);
             relaunchThroughLauncher(this);
           }
           quitAndInstallUpdates() {
-            this.committedHostVersion = this.queryCurrentVersionsSync().current_host;
+            this.committedHostVersion = this.queryCurrentVersionsWithOptionsSync({
+              lock_timeout_ms: exports.QUERY_LOCK_TIMEOUT_MS,
+            }).current_host;
             let platform = getUpdaterPlatformName(process_1.default.platform),
               hostExePath = this._getHostExePath(platform);
             this._hostUpdateNeeded(platform, hostExePath, {})
@@ -20180,7 +20334,7 @@ exec /usr/bin/open -n -a "$@"`);
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "0d619d46-346c-58aa-9544-bd37eb651442"));
+      (e._sentryDebugIds[n] = "963a1cdf-59aa-5152-9790-ca9562d69b2e"));
   } catch (e) {}
 })();
-//# debugId=0d619d46-346c-58aa-9544-bd37eb651442
+//# debugId=963a1cdf-59aa-5152-9790-ca9562d69b2e

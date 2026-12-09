@@ -1779,6 +1779,7 @@ ${err?.stack}`),
           paths = __importStar(__webpack_require__(17424)),
           errorHandler_1 = __webpack_require__(24771),
           rootLauncher_1 = __webpack_require__(25385),
+          squirrelShortcuts_1 = __webpack_require__(40011),
           squirrelUpdate_1 = __webpack_require__(78647),
           shellLink_1 = __webpack_require__(55059),
           bootstrapConstants = __importStar(__webpack_require__(84740)),
@@ -1827,37 +1828,69 @@ ${err?.stack}`),
                 working_directory: appFolder,
               });
         }
+        function warnShortcut(message) {
+          try {
+            let { createLogger } = __webpack_require__(34661);
+            createLogger("shortcuts").warn(message);
+          } catch (e) {
+            console.warn(message);
+          }
+        }
+        async function repointShortcuts(updater) {
+          try {
+            await (0, squirrelShortcuts_1.repointSquirrelShortcutsToLauncher)(
+              {
+                companyName: bootstrapConstants.APP_COMPANY,
+                productName: bootstrapConstants.APP_NAME_FOR_HUMANS,
+                appId: bootstrapConstants.APP_ID,
+              },
+              errorHandler_1.handled,
+              warnShortcut,
+              null != updater ? (name) => updater.getKnownFolder(name) : void 0,
+            );
+          } catch (e) {
+            (0, errorHandler_1.handled)(e);
+          }
+        }
         async function performFirstRunTasks(updater) {
           let firstRunCompletePath = path_1.default.join(
             paths.getUserDataVersioned(),
             ".first-run",
           );
-          if (!fs_1.default.existsSync(firstRunCompletePath)) {
-            let updatedShortcuts = !1;
+          if (fs_1.default.existsSync(firstRunCompletePath)) {
             try {
-              null != updater && (await updateShortcuts(updater), (updatedShortcuts = !0));
+              await (0, squirrelUpdate_1.reclaimProtocol)(bootstrapConstants.APP_PROTOCOL);
             } catch (e) {
               (0, errorHandler_1.handled)(e);
             }
-            try {
-              let strayPath;
-              null != updater &&
-                ((strayPath = path_1.default.join(
-                  updater.getKnownFolder("programs"),
-                  bootstrapConstants.APP_NAME_FOR_HUMANS,
-                )),
-                (0, shellLink_1.isShellLink)(strayPath) && fs_1.default.unlinkSync(strayPath));
-            } catch (e) {
-              (0, errorHandler_1.handled)(e);
-            }
-            (0, squirrelUpdate_1.installProtocol)(bootstrapConstants.APP_PROTOCOL, () => {
-              try {
-                updatedShortcuts && fs_1.default.writeFileSync(firstRunCompletePath, "true");
-              } catch (e) {
-                (0, errorHandler_1.handled)(e);
-              }
-            });
+            await repointShortcuts(updater);
+            return;
           }
+          let updatedShortcuts = !1;
+          try {
+            null != updater && (await updateShortcuts(updater), (updatedShortcuts = !0));
+          } catch (e) {
+            (0, errorHandler_1.handled)(e);
+          }
+          try {
+            let strayPath;
+            null != updater &&
+              ((strayPath = path_1.default.join(
+                updater.getKnownFolder("programs"),
+                bootstrapConstants.APP_NAME_FOR_HUMANS,
+              )),
+              (0, shellLink_1.isShellLink)(strayPath) && fs_1.default.unlinkSync(strayPath));
+          } catch (e) {
+            (0, errorHandler_1.handled)(e);
+          }
+          (0, squirrelUpdate_1.installProtocol)(bootstrapConstants.APP_PROTOCOL, () => {
+            try {
+              updatedShortcuts && fs_1.default.writeFileSync(firstRunCompletePath, "true");
+            } catch (e) {
+              (0, errorHandler_1.handled)(e);
+            }
+          }),
+            await repointShortcuts(updater);
         }
       },
       89549(__unused_rspack_module, exports, __webpack_require__) {
@@ -2143,6 +2176,215 @@ ${err?.stack}`),
             sha256: "1522f873a482923c5ec018a4415e1866898197528828c50f90fd300c94620df3",
             filename: "libopenh264-2.7.0-linux64.8.so",
           }));
+      },
+      77228(__unused_rspack_module, exports, __webpack_require__) {
+        "use strict";
+        var __importDefault =
+          (this && this.__importDefault) ||
+          function (mod) {
+            return mod && mod.__esModule ? mod : { default: mod };
+          };
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.MIN_PROTOCOL_LAUNCHER_VERSION = void 0),
+          (exports.protocolCommand = function (exe) {
+            return `"${exe}" --url -- "%1"`;
+          }),
+          (exports.commandExe = commandExe),
+          (exports.decodeRegExport = function (contents) {
+            return contents.length < 2 ||
+              255 !== contents[0] ||
+              254 !== contents[1] ||
+              contents.length % 2 != 0
+              ? null
+              : contents.subarray(2).toString("utf16le");
+          }),
+          (exports.exportedDefaultValue = function (text, key) {
+            let lines = text.split(/\r?\n/),
+              header = `[${key}]`.toLowerCase(),
+              start = lines.findIndex((line) => line.trim().toLowerCase() === header);
+            if (-1 === start) return null;
+            for (let i = start + 1; i < lines.length && !lines[i].startsWith("["); i++) {
+              if (!lines[i].startsWith("@=")) continue;
+              let data = lines[i].slice(2).trimEnd();
+              for (; data.endsWith("\\") && !data.startsWith('"') && i + 1 < lines.length; )
+                data = data.slice(0, -1) + lines[++i].trim();
+              if (data.startsWith('"'))
+                return (function (quoted) {
+                  if (!quoted.startsWith('"') || !quoted.endsWith('"') || quoted.length < 2)
+                    return null;
+                  let value = "";
+                  for (let i = 1; i < quoted.length - 1; i++) {
+                    let ch = quoted[i];
+                    if ('"' === ch) return null;
+                    if ("\\" === ch) {
+                      let next = quoted[i + 1];
+                      if (i + 1 >= quoted.length - 1 || ("\\" !== next && '"' !== next))
+                        return null;
+                      (value += next), i++;
+                    } else value += ch;
+                  }
+                  return value;
+                })(data);
+              let hex = /^hex\((?:1|2)\):(.*)$/i.exec(data);
+              return null != hex
+                ? (function (hex) {
+                    let bytes = hex.split(",").filter((b) => "" !== b);
+                    return bytes.length % 2 == 0 && bytes.every((b) => /^[0-9a-f]{2}$/i.test(b))
+                      ? Buffer.from(bytes.map((b) => parseInt(b, 16)))
+                          .toString("utf16le")
+                          .replace(/\0+$/, "")
+                      : null;
+                  })(hex[1])
+                : null;
+            }
+            return null;
+          }),
+          (exports.isReliableHandlerPath = isReliableHandlerPath),
+          (exports.chooseProtocolTarget = function (
+            launcherExe,
+            launcherExists,
+            launcherCapability,
+            execPath,
+          ) {
+            return launcherExists && launcherCapability >= exports.MIN_PROTOCOL_LAUNCHER_VERSION
+              ? launcherExe
+              : execPath;
+          }),
+          (exports.canonicalPaths = canonicalPaths),
+          (exports.shouldReclaimProtocol = shouldReclaimProtocol),
+          (exports.shouldReclaimProtocolResolved = shouldReclaimProtocolResolved);
+        let fs_1 = __importDefault(__webpack_require__(79896)),
+          path_1 = __importDefault(__webpack_require__(16928));
+        exports.MIN_PROTOCOL_LAUNCHER_VERSION = 2;
+        let HOST_FOLDER = /^(app|phoenix)-\d+\.\d+\.\d+$/i;
+        function commandExe(command, exists) {
+          let trimmed = command.trim();
+          if (trimmed.startsWith('"')) {
+            let end = trimmed.indexOf('"', 1);
+            return end > 1 ? trimmed.slice(1, end) : null;
+          }
+          if ("" === trimmed) return null;
+          let prefixes = [],
+            separator = /[ \t]+/g;
+          for (let match = separator.exec(trimmed); null != match; match = separator.exec(trimmed))
+            prefixes.push(trimmed.slice(0, match.index));
+          for (let prefix of (prefixes.push(trimmed), prefixes)) {
+            let candidate = "" === path_1.default.win32.extname(prefix) ? `${prefix}.exe` : prefix;
+            if (
+              /\.exe$/i.test(candidate) &&
+              exists(candidate) &&
+              !(function (file) {
+                try {
+                  return !fs_1.default.statSync(file).isFile();
+                } catch {
+                  return !1;
+                }
+              })(candidate)
+            )
+              return candidate;
+          }
+          let first = prefixes[0];
+          return 1 === prefixes.length || /\.exe$/i.test(first) ? first : null;
+        }
+        function isReliableHandlerPath(exe) {
+          return (
+            path_1.default.win32.isAbsolute(exe) &&
+            !/[?*<>|\uFFFD\u0000-\u001f]/.test(exe) &&
+            !/%[^%\\/=]+%/.test(exe)
+          );
+        }
+        async function canonicalPaths(files) {
+          let unique = [...new Set(files)],
+            resolved = await Promise.all(
+              unique.map(async (file) => {
+                try {
+                  return await fs_1.default.promises.realpath(file);
+                } catch {
+                  return file;
+                }
+              }),
+            ),
+            paths = new Map(unique.map((file, i) => [file, resolved[i]]));
+          return (file) => paths.get(file) ?? file;
+        }
+        function normalizedPath(file) {
+          return path_1.default.win32.normalize(file).toLowerCase();
+        }
+        function samePath(a, b, canonical) {
+          return (
+            normalizedPath(a) === normalizedPath(b) ||
+            normalizedPath(canonical(a)) === normalizedPath(canonical(b))
+          );
+        }
+        function isInsideRoot(file, rootFolder, canonical) {
+          for (
+            let folder = path_1.default.win32.dirname(path_1.default.win32.normalize(file));
+            ;
+            folder = path_1.default.win32.dirname(folder)
+          ) {
+            if (samePath(folder, rootFolder, canonical)) return !0;
+            if (path_1.default.win32.dirname(folder) === folder) return !1;
+          }
+        }
+        function shouldReclaimProtocol(
+          registered,
+          wanted,
+          rootFolder,
+          exists,
+          canonical = (file) => file,
+        ) {
+          if (null == registered) return !1;
+          let exe = commandExe(registered, exists);
+          if (null == exe || !isReliableHandlerPath(exe) || samePath(exe, wanted, canonical))
+            return !1;
+          if (!exists(exe))
+            return (
+              isInsideRoot(exe, rootFolder, canonical) ||
+              isInsideRoot(canonical(exe), rootFolder, canonical)
+            );
+          let owned = (file) => {
+            let folder = path_1.default.win32.dirname(path_1.default.win32.normalize(file));
+            return (
+              samePath(path_1.default.win32.dirname(folder), rootFolder, canonical) &&
+              HOST_FOLDER.test(path_1.default.win32.basename(folder))
+            );
+          };
+          return owned(exe) || owned(canonical(exe));
+        }
+        async function resolveMissingPath(file) {
+          let tail = [path_1.default.win32.basename(file)];
+          for (
+            let folder = path_1.default.win32.dirname(file);
+            ;
+            folder = path_1.default.win32.dirname(folder)
+          ) {
+            try {
+              return path_1.default.win32.join(
+                await fs_1.default.promises.realpath(folder),
+                ...tail,
+              );
+            } catch (e) {
+              let code = e?.code;
+              if (
+                ("ENOENT" !== code && "ENOTDIR" !== code) ||
+                path_1.default.win32.dirname(folder) === folder
+              )
+                return null;
+            }
+            tail.unshift(path_1.default.win32.basename(folder));
+          }
+        }
+        async function shouldReclaimProtocolResolved(registered, wanted, rootFolder, exists) {
+          let exe = null != registered ? commandExe(registered, exists) : null;
+          if (null == exe) return !1;
+          let resolved = await canonicalPaths([exe, wanted, rootFolder]),
+            canonical = resolved;
+          if (!exists(exe) && isReliableHandlerPath(exe) && resolved(exe) === exe) {
+            let missing = await resolveMissingPath(exe);
+            null != missing && (canonical = (file) => (file === exe ? missing : resolved(file)));
+          }
+          return shouldReclaimProtocol(registered, wanted, rootFolder, exists, canonical);
+        }
       },
       19108(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -2994,6 +3236,318 @@ ${err?.stack}`),
         }
         (0, buildOverrideUtils_1.registerBuildOverrideUtils)();
       },
+      18175(__unused_rspack_module, exports) {
+        "use strict";
+        function splitCommandLine(commandLine) {
+          let args = [],
+            current = "",
+            started = !1,
+            quoted = !1,
+            i = 0;
+          for (; i < commandLine.length; ) {
+            let c = commandLine[i];
+            if ("\\" === c) {
+              let backslashes = 0;
+              for (; "\\" === commandLine[i]; ) backslashes++, i++;
+              (started = !0),
+                '"' === commandLine[i]
+                  ? ((current += "\\".repeat(backslashes >> 1)),
+                    backslashes % 2 == 1 && ((current += '"'), i++))
+                  : (current += "\\".repeat(backslashes));
+              continue;
+            }
+            if ('"' === c) {
+              if (((started = !0), quoted && '"' === commandLine[i + 1])) {
+                (current += '"'), (i += 2);
+                continue;
+              }
+              (quoted = !quoted), i++;
+              continue;
+            }
+            if ((" " === c || "	" === c) && !quoted) {
+              started && (args.push(current), (current = ""), (started = !1)), i++;
+              continue;
+            }
+            (current += c), (started = !0), i++;
+          }
+          return (started && args.push(current), args);
+        }
+        function quoteArgument(arg) {
+          if ("" !== arg && !/[\s"]/.test(arg)) return arg;
+          let quoted = '"',
+            backslashes = 0;
+          for (let c of arg) {
+            if ("\\" === c) {
+              backslashes++;
+              continue;
+            }
+            '"' === c
+              ? (quoted += "\\".repeat(2 * backslashes + 1) + '"')
+              : (quoted += "\\".repeat(backslashes) + c),
+              (backslashes = 0);
+          }
+          return quoted + "\\".repeat(2 * backslashes) + '"';
+        }
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.splitCommandLine = splitCommandLine),
+          (exports.quoteArgument = quoteArgument),
+          (exports.parseProcessStart = function (commandLine) {
+            let args = splitCommandLine(commandLine),
+              exeName = null,
+              processStartArgs = null;
+            for (let i = 0; i < args.length; i++) {
+              let match = OPTION.exec(args[i]);
+              if (null == match) return null;
+              let [, prefix, name, attached] = match,
+                option = Object.prototype.hasOwnProperty.call(OPTION_NAMES, name)
+                  ? OPTION_NAMES[name]
+                  : void 0,
+                value = attached;
+              if (
+                (null == option &&
+                  "-" === prefix &&
+                  "a" === args[i][1] &&
+                  ((option = "processStartArgs"), (value = args[i].slice(2))),
+                null == option || "processStartAndWait" === option)
+              )
+                return null;
+              if (null == value) {
+                if (i + 1 >= args.length) return null;
+                value = args[++i];
+              }
+              "processStart" === option ? (exeName = value) : (processStartArgs = value);
+            }
+            return null == exeName ? null : { exeName, processStartArgs };
+          }),
+          (exports.launcherArguments = function (start) {
+            let args = ["--processStart", quoteArgument(start.exeName)];
+            return (
+              null != start.processStartArgs &&
+                args.push("--process-start-args", quoteArgument(start.processStartArgs)),
+              args.join(" ")
+            );
+          });
+        let OPTION_NAMES = {
+            processStart: "processStart",
+            processStartAndWait: "processStartAndWait",
+            a: "processStartArgs",
+            "process-start-args": "processStartArgs",
+          },
+          OPTION = /^(--|-|\/)([^:=]+)(?:[:=]([\s\S]*))?$/;
+      },
+      40011(__unused_rspack_module, exports, __webpack_require__) {
+        "use strict";
+        var __importDefault =
+          (this && this.__importDefault) ||
+          function (mod) {
+            return mod && mod.__esModule ? mod : { default: mod };
+          };
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.MAX_REPAIRS_PER_FOLDER = void 0),
+          (exports.canonicalizePath = canonicalizePath),
+          (exports.squirrelShortcutArguments = squirrelShortcutArguments),
+          (exports.squirrelShortcutLocations = squirrelShortcutLocations),
+          (exports.repointSquirrelShortcuts = repointSquirrelShortcuts),
+          (exports.repointSquirrelShortcutsToLauncher = repointSquirrelShortcutsToLauncher);
+        let electron_1 = __webpack_require__(91288),
+          fs_1 = __importDefault(__webpack_require__(79896)),
+          path_1 = __importDefault(__webpack_require__(16928)),
+          rootLauncher_1 = __webpack_require__(25385),
+          squirrelArgs_1 = __webpack_require__(18175);
+        function canonicalizePath(inputPath) {
+          if (!path_1.default.isAbsolute(inputPath)) return "";
+          let resolved = path_1.default.resolve(inputPath);
+          try {
+            return fs_1.default.realpathSync.native(resolved).toLowerCase();
+          } catch (e) {
+            let parent = path_1.default.dirname(resolved);
+            if (parent === resolved) return resolved.toLowerCase();
+            let canonicalParent = canonicalizePath(parent);
+            return "" === canonicalParent
+              ? ""
+              : path_1.default.join(
+                  canonicalParent,
+                  path_1.default.basename(resolved).toLowerCase(),
+                );
+          }
+        }
+        function isInVersionedDirectory(canonical, canonicalRoot) {
+          let directory = canonical;
+          for (; path_1.default.dirname(directory) !== directory; ) {
+            let parent = path_1.default.dirname(directory);
+            if (parent === canonicalRoot)
+              return path_1.default.basename(directory).startsWith("app-");
+            directory = parent;
+          }
+          return !1;
+        }
+        function squirrelShortcutArguments(link, targets) {
+          if (
+            null == link.target ||
+            "" === link.target ||
+            !path_1.default.isAbsolute(link.target) ||
+            (link.appUserModelId ?? "").toLowerCase() !== targets.appId.toLowerCase()
+          )
+            return null;
+          let target = canonicalizePath(link.target),
+            root = canonicalizePath(targets.rootFolder);
+          if ("" === target || "" === root || target !== path_1.default.join(root, "update.exe"))
+            return null;
+          let start = (0, squirrelArgs_1.parseProcessStart)(link.args ?? "");
+          return null == start || start.exeName.toLowerCase() !== targets.exeName.toLowerCase()
+            ? null
+            : (0, squirrelArgs_1.launcherArguments)({ ...start, exeName: targets.exeName });
+        }
+        async function listEntries(folder) {
+          try {
+            return await fs_1.default.promises.readdir(folder, { withFileTypes: !0 });
+          } catch (e) {
+            return [];
+          }
+        }
+        async function shortcutDirectories({ folder, inSubfolders }) {
+          return !0 !== inSubfolders
+            ? [folder]
+            : (await listEntries(folder))
+                .filter((entry) => entry.isDirectory())
+                .map((entry) => path_1.default.join(folder, entry.name));
+        }
+        async function mentionsExe(shortcutPath, exeName) {
+          let bytes;
+          try {
+            bytes = await fs_1.default.promises.readFile(shortcutPath);
+          } catch (e) {
+            return !1;
+          }
+          let needle = exeName.toLowerCase();
+          return (
+            bytes.toString("latin1").toLowerCase().includes(needle) ||
+            bytes.toString("utf16le").toLowerCase().includes(needle) ||
+            bytes.subarray(1).toString("utf16le").toLowerCase().includes(needle)
+          );
+        }
+        function yieldToEventLoop() {
+          return new Promise((resolve) => setImmediate(resolve));
+        }
+        function squirrelShortcutLocations(companyName, productName, knownFolder) {
+          let appData = electron_1.app.getPath("appData");
+          function resolve(name, fallback) {
+            try {
+              let folder = knownFolder?.(name);
+              if (null != folder && "" !== folder) return folder;
+            } catch (e) {}
+            return fallback();
+          }
+          let desktop = resolve("desktop", () => electron_1.app.getPath("desktop")),
+            programs = resolve("programs", () =>
+              path_1.default.join(appData, "Microsoft", "Windows", "Start Menu", "Programs"),
+            ),
+            pinned = path_1.default.join(
+              appData,
+              "Microsoft",
+              "Internet Explorer",
+              "Quick Launch",
+              "User Pinned",
+            ),
+            fileName = `${productName}.lnk`;
+          return {
+            pinFolders: [
+              { folder: path_1.default.join(pinned, "TaskBar") },
+              { folder: path_1.default.join(pinned, "StartMenu") },
+              { folder: path_1.default.join(pinned, "ImplicitAppShortcuts"), inSubfolders: !0 },
+            ],
+            shortcuts: [
+              path_1.default.join(desktop, fileName),
+              path_1.default.join(programs, companyName, fileName),
+            ],
+          };
+        }
+        async function repointSquirrelShortcuts(
+          locations,
+          targets,
+          onError,
+          onWarning,
+          maxRepairsPerFolder = exports.MAX_REPAIRS_PER_FOLDER,
+        ) {
+          let root = canonicalizePath(targets.rootFolder),
+            updateExe = path_1.default.join(root, "update.exe"),
+            rootIcon = path_1.default.join(targets.rootFolder, "app.ico"),
+            repointed = [];
+          function repoint(shortcutPath) {
+            try {
+              let link = electron_1.shell.readShortcutLink(shortcutPath),
+                args = squirrelShortcutArguments(link, targets);
+              if (null == args) return !1;
+              let update = { target: targets.launcherExe, args },
+                cwd = null != link.cwd && "" !== link.cwd ? canonicalizePath(link.cwd) : "";
+              ("" === cwd || isInVersionedDirectory(cwd, root)) &&
+                (update.cwd = targets.rootFolder);
+              let icon = null != link.icon && "" !== link.icon ? canonicalizePath(link.icon) : "";
+              if (
+                (("" === icon || icon === updateExe || isInVersionedDirectory(icon, root)) &&
+                  ((update.icon = fs_1.default.existsSync(rootIcon)
+                    ? rootIcon
+                    : targets.launcherExe),
+                  (update.iconIndex = 0)),
+                !electron_1.shell.writeShortcutLink(shortcutPath, "update", update))
+              )
+                return (
+                  onWarning(
+                    `Could not point ${shortcutPath} at the root launcher (read-only?); leaving it as it is`,
+                  ),
+                  !1
+                );
+              return (repointed.push(shortcutPath), !0);
+            } catch (e) {
+              return (onError(e), !1);
+            }
+          }
+          for (let folder of locations.pinFolders)
+            for (let directory of await shortcutDirectories(folder)) {
+              let repairs = 0;
+              for (let entry of await listEntries(directory)) {
+                if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".lnk")) continue;
+                let shortcutPath = path_1.default.join(directory, entry.name);
+                if (
+                  (await mentionsExe(shortcutPath, targets.exeName)) &&
+                  (await yieldToEventLoop(),
+                  repoint(shortcutPath) && ++repairs >= maxRepairsPerFolder)
+                )
+                  break;
+              }
+            }
+          for (let shortcutPath of locations.shortcuts)
+            (await (0, rootLauncher_1.pathExists)(shortcutPath)) &&
+              (await yieldToEventLoop(), repoint(shortcutPath));
+          return repointed;
+        }
+        async function repointSquirrelShortcutsToLauncher(
+          { companyName, productName, appId },
+          onError,
+          onWarning,
+          knownFolder,
+        ) {
+          try {
+            await (0, rootLauncher_1.ensureLauncherInstalled)();
+          } catch (e) {
+            onError(e);
+          }
+          return (await (0, rootLauncher_1.pathExists)(rootLauncher_1.launcherExe))
+            ? repointSquirrelShortcuts(
+                squirrelShortcutLocations(companyName, productName, knownFolder),
+                {
+                  rootFolder: path_1.default.dirname(rootLauncher_1.launcherExe),
+                  exeName: path_1.default.basename(rootLauncher_1.launcherExe),
+                  launcherExe: rootLauncher_1.launcherExe,
+                  appId,
+                },
+                onError,
+                onWarning,
+              )
+            : [];
+        }
+        exports.MAX_REPAIRS_PER_FOLDER = 500;
+      },
       78647(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
         var __importDefault =
@@ -3003,16 +3557,21 @@ ${err?.stack}`),
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
           (exports.spawnUpdate = spawnUpdate),
-          (exports.installProtocol = installProtocol),
+          (exports.installProtocol = function (protocol, callback) {
+            installProtocolForTarget(protocol, callback);
+          }),
+          (exports.reclaimProtocol = reclaimProtocol),
           (exports.handleStartupEvent = function (protocol, app, squirrelCommand) {
             let autoStart = __webpack_require__(34295);
             switch (squirrelCommand) {
               case "--squirrel-install":
                 return (
                   createShortcuts(() => {
-                    autoStart.install(() => {
-                      installProtocol(protocol, () => {
-                        terminate(app);
+                    repointShortcutsToLauncher(() => {
+                      autoStart.install(() => {
+                        installProtocolForTarget(protocol, () => {
+                          terminate(app);
+                        });
                       });
                     });
                   }, !1),
@@ -3021,9 +3580,11 @@ ${err?.stack}`),
               case "--squirrel-updated":
                 return (
                   createShortcuts(() => {
-                    autoStart.update(() => {
-                      installProtocol(protocol, () => {
-                        terminate(app);
+                    repointShortcutsToLauncher(() => {
+                      autoStart.update(() => {
+                        installProtocolForTarget(protocol, () => {
+                          terminate(app);
+                        });
                       });
                     });
                   }, !0),
@@ -3114,6 +3675,7 @@ ${err?.stack}`),
               app.quit();
           });
         let fs_1 = __importDefault(__webpack_require__(79896)),
+          os_1 = __importDefault(__webpack_require__(70857)),
           path_1 = __importDefault(__webpack_require__(16928)),
           appFolder = path_1.default.resolve(process.execPath, ".."),
           rootFolder = path_1.default.resolve(appFolder, ".."),
@@ -3136,27 +3698,115 @@ ${err?.stack}`),
           updateOnly && createShortcutArgs.push("--updateOnly"),
             spawnUpdate(createShortcutArgs, callback);
         }
-        function installProtocol(protocol, callback) {
-          let queue = [
-            ["HKCU\\Software\\Classes\\" + protocol, "/ve", "/d", `URL:${protocol} Protocol`],
-            ["HKCU\\Software\\Classes\\" + protocol, "/v", "URL Protocol"],
-            [
-              "HKCU\\Software\\Classes\\" + protocol + "\\DefaultIcon",
-              "/ve",
-              "/d",
-              '"' + process.execPath + '",-1',
-            ],
-            [
-              "HKCU\\Software\\Classes\\" + protocol + "\\shell\\open\\command",
-              "/ve",
-              "/d",
-              `"${process.execPath}" --url -- "%1"`,
-            ],
-          ];
+        async function protocolTarget() {
+          let { launcherExe, pathExists } = __webpack_require__(25385),
+            { launcherCapabilityVersion } = __webpack_require__(32404),
+            { chooseProtocolTarget } = __webpack_require__(77228),
+            exists = await pathExists(launcherExe),
+            capability = exists ? await launcherCapabilityVersion(launcherExe) : 0;
+          return chooseProtocolTarget(launcherExe, exists, capability, process.execPath);
+        }
+        function writeProtocol(protocol, exe, callback) {
+          let { protocolCommand } = __webpack_require__(77228),
+            queue = [
+              ["HKCU\\Software\\Classes\\" + protocol, "/ve", "/d", `URL:${protocol} Protocol`],
+              ["HKCU\\Software\\Classes\\" + protocol, "/v", "URL Protocol"],
+              [
+                "HKCU\\Software\\Classes\\" + protocol + "\\DefaultIcon",
+                "/ve",
+                "/d",
+                '"' + exe + '",-1',
+              ],
+              [
+                "HKCU\\Software\\Classes\\" + protocol + "\\shell\\open\\command",
+                "/ve",
+                "/d",
+                protocolCommand(exe),
+              ],
+            ];
           __webpack_require__(68875).addToRegistry(queue, callback);
+        }
+        async function installProtocolForTarget(protocol, callback) {
+          let exe = process.execPath;
+          try {
+            exe = await protocolTarget();
+          } catch {}
+          writeProtocol(protocol, exe, callback);
+        }
+        async function readProtocolCommand(protocol) {
+          let { decodeRegExport, exportedDefaultValue } = __webpack_require__(77228),
+            windowsUtils = __webpack_require__(68875),
+            key = "HKEY_CURRENT_USER\\Software\\Classes\\" + protocol + "\\shell\\open\\command",
+            folder = null;
+          try {
+            folder = await fs_1.default.promises.mkdtemp(
+              path_1.default.join(os_1.default.tmpdir(), "discord-protocol-"),
+            );
+            let file = path_1.default.join(folder, "command.reg");
+            await new Promise((resolve) =>
+              windowsUtils.spawnReg(["export", key, file, "/y"], () => resolve()),
+            );
+            let text = decodeRegExport(await fs_1.default.promises.readFile(file));
+            return null != text ? exportedDefaultValue(text, key) : null;
+          } catch {
+            return null;
+          } finally {
+            if (null != folder)
+              try {
+                await fs_1.default.promises.rm(folder, { recursive: !0, force: !0 });
+              } catch {}
+          }
+        }
+        async function reclaimProtocol(protocol) {
+          let { shouldReclaimProtocolResolved } = __webpack_require__(77228),
+            [registered, wanted] = await Promise.all([
+              readProtocolCommand(protocol),
+              protocolTarget(),
+            ]);
+          return (
+            !!(await shouldReclaimProtocolResolved(
+              registered,
+              wanted,
+              rootFolder,
+              fs_1.default.existsSync,
+            )) &&
+            (await readProtocolCommand(protocol)) === registered &&
+            (await new Promise((resolve) => writeProtocol(protocol, wanted, resolve)), !0)
+          );
         }
         function terminate(app) {
           app.quit(), process.exit(0);
+        }
+        function logRepointError(e) {
+          console.error("Failed to repoint shortcut to the root launcher", e);
+        }
+        async function repointShortcutsToLauncher(callback) {
+          let { repointSquirrelShortcutsToLauncher } = __webpack_require__(40011),
+            { APP_COMPANY, APP_ID, APP_NAME_FOR_HUMANS } = __webpack_require__(84740);
+          try {
+            await repointSquirrelShortcutsToLauncher(
+              { companyName: APP_COMPANY, productName: APP_NAME_FOR_HUMANS, appId: APP_ID },
+              logRepointError,
+              console.warn,
+              (function () {
+                try {
+                  let buildInfo = __webpack_require__(90289);
+                  if (buildInfo.disableUpdater) return;
+                  let { getUpdater, tryInitUpdater } = __webpack_require__(98713),
+                    { NEW_UPDATE_ENDPOINT } = __webpack_require__(84740);
+                  if (!tryInitUpdater(buildInfo, NEW_UPDATE_ENDPOINT)) return;
+                  let updater = getUpdater();
+                  return null != updater ? (name) => updater.getKnownFolder(name) : void 0;
+                } catch (e) {
+                  logRepointError(e);
+                  return;
+                }
+              })(),
+            );
+          } catch (e) {
+            logRepointError(e);
+          }
+          callback();
         }
       },
       17233(module1, __unused_rspack_exports, __webpack_require__) {
@@ -4529,6 +5179,7 @@ ${err?.stack}`),
           (exports.macOSLauncherBundleVersion = macOSLauncherBundleVersion);
         let child_process_1 = __importDefault(__webpack_require__(35317)),
           fs_1 = __importDefault(__webpack_require__(79896)),
+          os_1 = __importDefault(__webpack_require__(70857)),
           path_1 = __importDefault(__webpack_require__(16928)),
           launcherSettings_1 = __webpack_require__(94247);
         (exports.FINISH_WAIT_MS = 8e3),
@@ -4552,25 +5203,52 @@ ${err?.stack}`),
           }
           return path_1.default.join(buildPath, path_1.default.basename(execPath));
         }
-        async function launcherPhoenixVersion(rootPath) {
-          var text;
-          let text1, parts;
+        function parseHostVersion(text) {
+          let parts = text?.split(".");
+          return parts?.length === 3 &&
+            parts.every((part) => /^(0|[1-9][0-9]*)$/.test(part) && 0xffffffff >= Number(part))
+            ? parts.map(Number)
+            : null;
+        }
+        async function matchesLauncherConfig(file, releaseChannel, execPath, requireVersion = !1) {
+          let text;
           try {
-            text1 = await fs_1.default.promises.readFile(
+            text = await fs_1.default.promises.readFile(file, "utf8");
+          } catch {
+            return !1;
+          }
+          if (
+            !text.split("\n").every((raw) => {
+              let line = raw.trim();
+              return (
+                "" === line ||
+                line.startsWith("#") ||
+                /^(channel|executable|version|repository)[ \t]*=[ \t]*"/.test(line)
+              );
+            })
+          )
+            return !1;
+          let version = (0, launcherSettings_1.rootString)(text, "version");
+          return (
+            ["stable", "canary", "ptb", "development"].includes(releaseChannel) &&
+            (0, launcherSettings_1.rootString)(text, "channel") === releaseChannel &&
+            (0, launcherSettings_1.rootString)(text, "executable") ===
+              path_1.default.basename(execPath) &&
+            (!requireVersion || null != version) &&
+            (null == version || null != parseHostVersion(version))
+          );
+        }
+        async function launcherPhoenixVersion(rootPath) {
+          let text;
+          try {
+            text = await fs_1.default.promises.readFile(
               path_1.default.join(rootPath, "install-state", "phoenix.toml"),
               "utf8",
             );
           } catch {
             return null;
           }
-          return (
-            (text = (0, launcherSettings_1.rootString)(text1, "next")),
-            (parts = text?.split(".")),
-            parts?.length === 3 &&
-            parts.every((part) => /^(0|[1-9][0-9]*)$/.test(part) && 0xffffffff >= Number(part))
-              ? parts.map(Number)
-              : null
-          );
+          return parseHostVersion((0, launcherSettings_1.rootString)(text, "next"));
         }
         async function launcherCapabilityVersion(file) {
           let bytes;
@@ -4591,10 +5269,47 @@ ${err?.stack}`),
             end++;
           return end > start && 59 === bytes[end] ? Number(bytes.toString("ascii", start, end)) : 0;
         }
-        async function macOSLauncherBundleVersion(env, execPath) {
-          let bundle,
-            hint = env.DISCORD_LAUNCHER_BUNDLE_PATH;
-          if (null == hint || !path_1.default.isAbsolute(hint)) return 0;
+        async function macOSLauncherBundleVersion(env, execPath, releaseChannel) {
+          let hint = env.DISCORD_LAUNCHER_BUNDLE_PATH;
+          if (null != hint && "" !== hint) return macOSBundleVersion(hint, execPath);
+          let bundle = appBundle(execPath);
+          if (null == bundle) return 0;
+          for (let directory of [
+            "/Applications",
+            path_1.default.join(os_1.default.homedir(), "Applications"),
+          ]) {
+            let version = await macOSBundleVersion(
+              path_1.default.join(directory, path_1.default.basename(bundle)),
+              execPath,
+              releaseChannel,
+            );
+            if (version >= exports.MIN_SWITCH_LAUNCHER_VERSION) return version;
+          }
+          return 0;
+        }
+        function macOSBundleIdentifier(bundle) {
+          return new Promise((resolve) => {
+            child_process_1.default.execFile(
+              "/usr/bin/plutil",
+              [
+                "-extract",
+                "CFBundleIdentifier",
+                "raw",
+                "-o",
+                "-",
+                path_1.default.join(bundle, "Contents", "Info.plist"),
+              ],
+              { encoding: "utf8" },
+              (error, stdout) => {
+                let identifier = stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout;
+                resolve(null == error && "" !== identifier ? identifier : null);
+              },
+            );
+          });
+        }
+        async function macOSBundleVersion(hint, execPath, releaseChannel) {
+          let bundle;
+          if (!path_1.default.isAbsolute(hint)) return 0;
           try {
             if (
               ((bundle = await fs_1.default.promises.realpath(hint)),
@@ -4606,18 +5321,33 @@ ${err?.stack}`),
           }
           if (
             ".app" !== path_1.default.extname(bundle) ||
-            bundle.split(path_1.default.sep).some((part) => APP_HOST_DIRECTORY.test(part))
+            bundle.split(path_1.default.sep).some((part) => APP_HOST_DIRECTORY.test(part)) ||
+            (null != releaseChannel &&
+              !(await matchesLauncherConfig(
+                path_1.default.join(bundle, "Contents", "Resources", "launcher.conf"),
+                releaseChannel,
+                execPath,
+                !0,
+              )))
           )
             return 0;
           let executable = path_1.default.join(
-            bundle,
-            "Contents",
-            "MacOS",
-            path_1.default.basename(execPath),
-          );
-          return (await isExecutableFile(executable, "darwin"))
-            ? launcherCapabilityVersion(executable)
-            : 0;
+              bundle,
+              "Contents",
+              "MacOS",
+              path_1.default.basename(execPath),
+            ),
+            version = (await isExecutableFile(executable, "darwin"))
+              ? await launcherCapabilityVersion(executable)
+              : 0;
+          if (null != releaseChannel) {
+            if (version < exports.MIN_SWITCH_LAUNCHER_VERSION) return 0;
+            let running = appBundle(execPath),
+              identifier = null != running ? await macOSBundleIdentifier(running) : null;
+            if (null == identifier || identifier !== (await macOSBundleIdentifier(bundle)))
+              return 0;
+          }
+          return version;
         }
         async function isExecutableFile(file, platform) {
           try {
@@ -4783,12 +5513,12 @@ ${err?.stack}`),
             (this._state = "idle"), this._options.phoenix.release();
           }
           async _isLauncherReady(build) {
-            let { platform, env, execPath } = this._options;
+            let { platform, env, execPath, releaseChannel } = this._options;
             if ("darwin" !== platform) {
               let target = await this._launchTarget(build);
               return null != target && "outdated" !== target;
             }
-            let version = await macOSLauncherBundleVersion(env, execPath);
+            let version = await macOSLauncherBundleVersion(env, execPath, releaseChannel);
             return version < exports.MIN_SWITCH_LAUNCHER_VERSION
               ? (console.warn(
                   `distributionSwitch: the macOS launcher is capability version ${version}, and switching needs ${exports.MIN_SWITCH_LAUNCHER_VERSION}`,
@@ -4798,7 +5528,7 @@ ${err?.stack}`),
           }
           async _launchTarget(build) {
             let launcher,
-              { platform, rootPath, execPath, env } = this._options;
+              { platform, rootPath, execPath, releaseChannel, env } = this._options;
             if ("darwin" === platform) {
               let launcher = null;
               try {
@@ -4826,22 +5556,57 @@ ${err?.stack}`),
                 ? { executable: build, throughLauncher: !1, macOSBundle: bundle }
                 : null;
             }
+            let version = 0;
             if ("win32" === platform) {
               if (
                 ((launcher = path_1.default.join(rootPath, path_1.default.basename(execPath))),
                 !(await isExecutableFile(launcher, platform)))
               )
                 return null;
+              version = await launcherCapabilityVersion(launcher);
             } else {
-              let candidate = env.DISCORD_LAUNCHER_PATH;
-              launcher =
-                null != candidate &&
-                path_1.default.isAbsolute(candidate) &&
-                (await isExecutableFile(candidate, platform))
-                  ? candidate
-                  : null;
+              let hint = env.DISCORD_LAUNCHER_PATH,
+                hasHint = null != hint && "" !== hint,
+                suffix = /^Discord([A-Za-z]*)$/.exec(path_1.default.basename(execPath))?.[1],
+                packageName =
+                  null != suffix
+                    ? `discord${"" === suffix ? "" : `-${suffix.toLowerCase()}`}`
+                    : null;
+              for (let candidate of ((launcher = null),
+              hasHint
+                ? [hint]
+                : null != packageName
+                  ? [
+                      path_1.default.join("/usr/share", packageName, packageName),
+                      path_1.default.join("/opt", packageName, packageName),
+                      path_1.default.join("/usr/bin", packageName),
+                    ]
+                  : [])) {
+                if (!path_1.default.isAbsolute(candidate)) continue;
+                let executable = candidate;
+                if (!hasHint) {
+                  try {
+                    executable = await fs_1.default.promises.realpath(candidate);
+                  } catch {
+                    continue;
+                  }
+                  if (
+                    !(await matchesLauncherConfig(
+                      path_1.default.join(path_1.default.dirname(executable), "launcher.conf"),
+                      releaseChannel,
+                      execPath,
+                    ))
+                  )
+                    continue;
+                }
+                if (await isExecutableFile(executable, platform)) {
+                  let capability = await launcherCapabilityVersion(executable);
+                  if (!hasHint && capability < exports.MIN_SWITCH_LAUNCHER_VERSION) continue;
+                  (launcher = executable), (version = capability);
+                  break;
+                }
+              }
             }
-            let version = null != launcher ? await launcherCapabilityVersion(launcher) : 0;
             return null == launcher || version < exports.MIN_SWITCH_LAUNCHER_VERSION
               ? (console.warn(
                   `distributionSwitch: the root launcher is capability version ${version}, and switching needs ${exports.MIN_SWITCH_LAUNCHER_VERSION}`,
@@ -5607,6 +6372,7 @@ ${err?.stack}`),
             exports.TASK_STATE_WAITING =
             exports.TASK_STATE_FAILED =
             exports.TASK_STATE_COMPLETE =
+            exports.QUERY_LOCK_TIMEOUT_MS =
             exports.MACOS_OPEN_AFTER_QUIT_SCRIPT =
             exports.MACOS_RELAUNCH_SCRIPT =
               void 0),
@@ -5851,6 +6617,7 @@ exec /usr/bin/open -n -a "$@"`);
             throw Error("Invalid macOS launcher bundle path");
           return { kind: "bundle", bundlePath };
         }
+        exports.QUERY_LOCK_TIMEOUT_MS = 15e3;
         let MACOS_FORWARDED_ENV = [
           "HOME",
           "DISCORD_USER_DATA_DIR",
@@ -6010,6 +6777,7 @@ exec /usr/bin/open -n -a "$@"`);
           hasEmittedUnhandledException;
           nativeUpdater;
           _foregroundRequests = 0;
+          runningMetadataVersion = null;
           constructor(options) {
             super();
             let nativeUpdaterModule = options.nativeUpdaterModule;
@@ -6487,8 +7255,9 @@ exec /usr/bin/open -n -a "$@"`);
           collectGarbage() {
             return this._sendRequest("CollectGarbage");
           }
-          setRunningManifest(manifest) {
-            return this._sendRequest({ SetManifests: ["Running", manifest] });
+          async setRunningManifest(manifest) {
+            let result = await this._sendRequest({ SetManifests: ["Running", manifest] });
+            return ((this.runningMetadataVersion = manifest?.metadata_version ?? null), result);
           }
           setPinnedManifestSync(manifest) {
             return this._handleSyncResponse(
@@ -6534,7 +7303,9 @@ exec /usr/bin/open -n -a "$@"`);
             relaunchThroughLauncher(this);
           }
           quitAndInstallUpdates() {
-            this.committedHostVersion = this.queryCurrentVersionsSync().current_host;
+            this.committedHostVersion = this.queryCurrentVersionsWithOptionsSync({
+              lock_timeout_ms: exports.QUERY_LOCK_TIMEOUT_MS,
+            }).current_host;
             let platform = getUpdaterPlatformName(process_1.default.platform),
               hostExePath = this._getHostExePath(platform);
             this._hostUpdateNeeded(platform, hostExePath, {})
@@ -140145,7 +140916,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "d45724a1-eb63-5220-a5aa-20ab2b9b14a4"));
+      (e._sentryDebugIds[n] = "b7c87c75-7344-5545-85a6-bbdf71ccc70b"));
   } catch (e) {}
 })();
-//# debugId=d45724a1-eb63-5220-a5aa-20ab2b9b14a4
+//# debugId=b7c87c75-7344-5545-85a6-bbdf71ccc70b

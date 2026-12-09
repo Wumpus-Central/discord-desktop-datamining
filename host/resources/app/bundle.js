@@ -2190,13 +2190,56 @@ ${err?.stack}`),
             return `"${exe}" --url -- "%1"`;
           }),
           (exports.commandExe = commandExe),
-          (exports.registryDefaultValue = function (stdout) {
-            for (let line of stdout.split(/\r?\n/)) {
-              let match = /\sREG_(?:EXPAND_)?SZ\s+(.*)$/.exec(line);
-              if (null != match) return match[1].trim();
+          (exports.decodeRegExport = function (contents) {
+            return contents.length < 2 ||
+              255 !== contents[0] ||
+              254 !== contents[1] ||
+              contents.length % 2 != 0
+              ? null
+              : contents.subarray(2).toString("utf16le");
+          }),
+          (exports.exportedDefaultValue = function (text, key) {
+            let lines = text.split(/\r?\n/),
+              header = `[${key}]`.toLowerCase(),
+              start = lines.findIndex((line) => line.trim().toLowerCase() === header);
+            if (-1 === start) return null;
+            for (let i = start + 1; i < lines.length && !lines[i].startsWith("["); i++) {
+              if (!lines[i].startsWith("@=")) continue;
+              let data = lines[i].slice(2).trimEnd();
+              for (; data.endsWith("\\") && !data.startsWith('"') && i + 1 < lines.length; )
+                data = data.slice(0, -1) + lines[++i].trim();
+              if (data.startsWith('"'))
+                return (function (quoted) {
+                  if (!quoted.startsWith('"') || !quoted.endsWith('"') || quoted.length < 2)
+                    return null;
+                  let value = "";
+                  for (let i = 1; i < quoted.length - 1; i++) {
+                    let ch = quoted[i];
+                    if ('"' === ch) return null;
+                    if ("\\" === ch) {
+                      let next = quoted[i + 1];
+                      if (i + 1 >= quoted.length - 1 || ("\\" !== next && '"' !== next))
+                        return null;
+                      (value += next), i++;
+                    } else value += ch;
+                  }
+                  return value;
+                })(data);
+              let hex = /^hex\((?:1|2)\):(.*)$/i.exec(data);
+              return null != hex
+                ? (function (hex) {
+                    let bytes = hex.split(",").filter((b) => "" !== b);
+                    return bytes.length % 2 == 0 && bytes.every((b) => /^[0-9a-f]{2}$/i.test(b))
+                      ? Buffer.from(bytes.map((b) => parseInt(b, 16)))
+                          .toString("utf16le")
+                          .replace(/\0+$/, "")
+                      : null;
+                  })(hex[1])
+                : null;
             }
             return null;
           }),
+          (exports.isReliableHandlerPath = isReliableHandlerPath),
           (exports.chooseProtocolTarget = function (
             launcherExe,
             launcherExists,
@@ -2207,34 +2250,140 @@ ${err?.stack}`),
               ? launcherExe
               : execPath;
           }),
-          (exports.shouldReclaimProtocol = function (registered, wanted, rootFolder, exists) {
-            if (null == registered) return !1;
-            let exe = commandExe(registered);
-            if (null == exe || samePath(exe, wanted)) return !1;
-            if (!exists(exe)) return !0;
-            let folder = path_1.default.win32.dirname(exe);
-            return (
-              samePath(path_1.default.win32.dirname(folder), rootFolder) &&
-              HOST_FOLDER.test(path_1.default.win32.basename(folder))
-            );
-          });
-        let path_1 = __importDefault(__webpack_require__(16928));
+          (exports.canonicalPaths = canonicalPaths),
+          (exports.shouldReclaimProtocol = shouldReclaimProtocol),
+          (exports.shouldReclaimProtocolResolved = shouldReclaimProtocolResolved);
+        let fs_1 = __importDefault(__webpack_require__(79896)),
+          path_1 = __importDefault(__webpack_require__(16928));
         exports.MIN_PROTOCOL_LAUNCHER_VERSION = 2;
         let HOST_FOLDER = /^(app|phoenix)-\d+\.\d+\.\d+$/i;
-        function commandExe(command) {
+        function commandExe(command, exists) {
           let trimmed = command.trim();
           if (trimmed.startsWith('"')) {
             let end = trimmed.indexOf('"', 1);
             return end > 1 ? trimmed.slice(1, end) : null;
           }
-          let exe = trimmed.split(/\s+/)[0];
-          return "" !== exe ? exe : null;
+          if ("" === trimmed) return null;
+          let prefixes = [],
+            separator = /[ \t]+/g;
+          for (let match = separator.exec(trimmed); null != match; match = separator.exec(trimmed))
+            prefixes.push(trimmed.slice(0, match.index));
+          for (let prefix of (prefixes.push(trimmed), prefixes)) {
+            let candidate = "" === path_1.default.win32.extname(prefix) ? `${prefix}.exe` : prefix;
+            if (
+              /\.exe$/i.test(candidate) &&
+              exists(candidate) &&
+              !(function (file) {
+                try {
+                  return !fs_1.default.statSync(file).isFile();
+                } catch {
+                  return !1;
+                }
+              })(candidate)
+            )
+              return candidate;
+          }
+          let first = prefixes[0];
+          return 1 === prefixes.length || /\.exe$/i.test(first) ? first : null;
         }
-        function samePath(a, b) {
+        function isReliableHandlerPath(exe) {
           return (
-            path_1.default.win32.normalize(a).toLowerCase() ===
-            path_1.default.win32.normalize(b).toLowerCase()
+            path_1.default.win32.isAbsolute(exe) &&
+            !/[?*<>|\uFFFD\u0000-\u001f]/.test(exe) &&
+            !/%[^%\\/=]+%/.test(exe)
           );
+        }
+        async function canonicalPaths(files) {
+          let unique = [...new Set(files)],
+            resolved = await Promise.all(
+              unique.map(async (file) => {
+                try {
+                  return await fs_1.default.promises.realpath(file);
+                } catch {
+                  return file;
+                }
+              }),
+            ),
+            paths = new Map(unique.map((file, i) => [file, resolved[i]]));
+          return (file) => paths.get(file) ?? file;
+        }
+        function normalizedPath(file) {
+          return path_1.default.win32.normalize(file).toLowerCase();
+        }
+        function samePath(a, b, canonical) {
+          return (
+            normalizedPath(a) === normalizedPath(b) ||
+            normalizedPath(canonical(a)) === normalizedPath(canonical(b))
+          );
+        }
+        function isInsideRoot(file, rootFolder, canonical) {
+          for (
+            let folder = path_1.default.win32.dirname(path_1.default.win32.normalize(file));
+            ;
+            folder = path_1.default.win32.dirname(folder)
+          ) {
+            if (samePath(folder, rootFolder, canonical)) return !0;
+            if (path_1.default.win32.dirname(folder) === folder) return !1;
+          }
+        }
+        function shouldReclaimProtocol(
+          registered,
+          wanted,
+          rootFolder,
+          exists,
+          canonical = (file) => file,
+        ) {
+          if (null == registered) return !1;
+          let exe = commandExe(registered, exists);
+          if (null == exe || !isReliableHandlerPath(exe) || samePath(exe, wanted, canonical))
+            return !1;
+          if (!exists(exe))
+            return (
+              isInsideRoot(exe, rootFolder, canonical) ||
+              isInsideRoot(canonical(exe), rootFolder, canonical)
+            );
+          let owned = (file) => {
+            let folder = path_1.default.win32.dirname(path_1.default.win32.normalize(file));
+            return (
+              samePath(path_1.default.win32.dirname(folder), rootFolder, canonical) &&
+              HOST_FOLDER.test(path_1.default.win32.basename(folder))
+            );
+          };
+          return owned(exe) || owned(canonical(exe));
+        }
+        async function resolveMissingPath(file) {
+          let tail = [path_1.default.win32.basename(file)];
+          for (
+            let folder = path_1.default.win32.dirname(file);
+            ;
+            folder = path_1.default.win32.dirname(folder)
+          ) {
+            try {
+              return path_1.default.win32.join(
+                await fs_1.default.promises.realpath(folder),
+                ...tail,
+              );
+            } catch (e) {
+              let code = e?.code;
+              if (
+                ("ENOENT" !== code && "ENOTDIR" !== code) ||
+                path_1.default.win32.dirname(folder) === folder
+              )
+                return null;
+            }
+            tail.unshift(path_1.default.win32.basename(folder));
+          }
+        }
+        async function shouldReclaimProtocolResolved(registered, wanted, rootFolder, exists) {
+          let exe = null != registered ? commandExe(registered, exists) : null;
+          if (null == exe) return !1;
+          let resolved = await canonicalPaths([exe, wanted, rootFolder]),
+            canonical = resolved;
+          if (!exists(exe) && isReliableHandlerPath(exe) && resolved(exe) === exe) {
+            let missing = await resolveMissingPath(exe);
+            null != missing && (canonical = (file) => (file === exe ? missing : resolved(file)));
+          }
+          return shouldReclaimProtocol(registered, wanted, rootFolder, exists, canonical);
         }
       },
       19108(__unused_rspack_module, exports, __webpack_require__) {
@@ -3526,6 +3675,7 @@ ${err?.stack}`),
               app.quit();
           });
         let fs_1 = __importDefault(__webpack_require__(79896)),
+          os_1 = __importDefault(__webpack_require__(70857)),
           path_1 = __importDefault(__webpack_require__(16928)),
           appFolder = path_1.default.resolve(process.execPath, ".."),
           rootFolder = path_1.default.resolve(appFolder, ".."),
@@ -3583,23 +3733,44 @@ ${err?.stack}`),
           } catch {}
           writeProtocol(protocol, exe, callback);
         }
+        async function readProtocolCommand(protocol) {
+          let { decodeRegExport, exportedDefaultValue } = __webpack_require__(77228),
+            windowsUtils = __webpack_require__(68875),
+            key = "HKEY_CURRENT_USER\\Software\\Classes\\" + protocol + "\\shell\\open\\command",
+            folder = null;
+          try {
+            folder = await fs_1.default.promises.mkdtemp(
+              path_1.default.join(os_1.default.tmpdir(), "discord-protocol-"),
+            );
+            let file = path_1.default.join(folder, "command.reg");
+            await new Promise((resolve) =>
+              windowsUtils.spawnReg(["export", key, file, "/y"], () => resolve()),
+            );
+            let text = decodeRegExport(await fs_1.default.promises.readFile(file));
+            return null != text ? exportedDefaultValue(text, key) : null;
+          } catch {
+            return null;
+          } finally {
+            if (null != folder)
+              try {
+                await fs_1.default.promises.rm(folder, { recursive: !0, force: !0 });
+              } catch {}
+          }
+        }
         async function reclaimProtocol(protocol) {
-          let { shouldReclaimProtocol } = __webpack_require__(77228),
+          let { shouldReclaimProtocolResolved } = __webpack_require__(77228),
             [registered, wanted] = await Promise.all([
-              (function (protocol) {
-                let { registryDefaultValue } = __webpack_require__(77228),
-                  windowsUtils = __webpack_require__(68875),
-                  key = "HKCU\\Software\\Classes\\" + protocol + "\\shell\\open\\command";
-                return new Promise((resolve) => {
-                  windowsUtils.spawnReg(["query", key, "/ve"], (_err, stdout) =>
-                    resolve(registryDefaultValue(stdout ?? "")),
-                  );
-                });
-              })(protocol),
+              readProtocolCommand(protocol),
               protocolTarget(),
             ]);
           return (
-            !!shouldReclaimProtocol(registered, wanted, rootFolder, fs_1.default.existsSync) &&
+            !!(await shouldReclaimProtocolResolved(
+              registered,
+              wanted,
+              rootFolder,
+              fs_1.default.existsSync,
+            )) &&
+            (await readProtocolCommand(protocol)) === registered &&
             (await new Promise((resolve) => writeProtocol(protocol, wanted, resolve)), !0)
           );
         }
@@ -140624,7 +140795,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "3e1a632c-333d-50e8-abe9-0abc5141e88d"));
+      (e._sentryDebugIds[n] = "01d93c16-26ff-57c4-a362-0775d594735d"));
   } catch (e) {}
 })();
-//# debugId=3e1a632c-333d-50e8-abe9-0abc5141e88d
+//# debugId=01d93c16-26ff-57c4-a362-0775d594735d

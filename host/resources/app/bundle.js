@@ -6451,6 +6451,8 @@ ${err?.stack}`),
                     } catch (error) {
                       console.error("Failed to submit launcher update on quit", error);
                     }
+                  if (instance.skipDestroyOnQuit)
+                    return void console.log("Quitting without stopping the updater");
                   instance.destroy();
                 }
               }),
@@ -6943,6 +6945,7 @@ launch_with_retries "$@"`),
         }
         class Updater extends events_1.EventEmitter {
           macOSUpdateSubmitted = !1;
+          skipDestroyOnQuit = !1;
           committedHostVersion;
           committedModules;
           committedModulePaths;
@@ -141104,7 +141107,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "c7369da9-2f79-55f0-b866-4c0a1c2371f2"));
+      (e._sentryDebugIds[n] = "75e091c8-4e56-53a6-9e53-4533d8d689c6"));
   } catch (e) {}
 })();
-//# debugId=c7369da9-2f79-55f0-b866-4c0a1c2371f2
+//# debugId=75e091c8-4e56-53a6-9e53-4533d8d689c6

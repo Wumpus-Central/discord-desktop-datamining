@@ -564,6 +564,38 @@
                 DiscordIPC_1.IPCEvents.APP_GET_OPEN_ON_START,
               );
             },
+            updatePhoenix: function () {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_UPDATE_PHOENIX,
+              );
+            },
+            beginDistributionSwitch: function (distribution) {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_BEGIN_DISTRIBUTION_SWITCH,
+                distribution,
+              );
+            },
+            finishDistributionSwitch: function () {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_FINISH_DISTRIBUTION_SWITCH,
+              );
+            },
+            isPhoenixInstalled: function () {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_IS_PHOENIX_INSTALLED,
+              );
+            },
+            selectLauncherDistribution: function (distribution) {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_SELECT_LAUNCHER_DISTRIBUTION,
+                distribution,
+              );
+            },
+            canInstallPhoenix: function () {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_CAN_INSTALL_PHOENIX,
+              );
+            },
             registerUserInteractionHandler: function (elementId, eventType, callback) {
               let element = document.getElementById(elementId);
               if (null == element) throw Error(`Element with id '${elementId}' was not found`);
@@ -2140,6 +2172,11 @@
           (exports.getDisplayCount = function () {
             return DiscordIPC_1.DiscordIPC.renderer.invoke(
               DiscordIPC_1.IPCEvents.HARDWARE_GET_DISPLAY_COUNT,
+            );
+          }),
+          (exports.getDeviceInfo = function () {
+            return DiscordIPC_1.DiscordIPC.renderer.invoke(
+              DiscordIPC_1.IPCEvents.HARDWARE_GET_DEVICE_INFO,
             );
           });
         let DiscordIPC_1 = __webpack_require__(7694);
@@ -5088,6 +5125,13 @@ PacketSendRate=${config.packetSendRate}\r
           (IPCEvents1.APP_GET_SYSTEM_UI_DIRECTION_SYNC =
             "DISCORD_APP_GET_SYSTEM_UI_DIRECTION_SYNC"),
           (IPCEvents1.APP_GET_OPEN_ON_START = "DISCORD_APP_GET_OPEN_ON_START"),
+          (IPCEvents1.APP_UPDATE_PHOENIX = "DISCORD_APP_UPDATE_PHOENIX"),
+          (IPCEvents1.APP_BEGIN_DISTRIBUTION_SWITCH = "DISCORD_APP_BEGIN_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_FINISH_DISTRIBUTION_SWITCH = "DISCORD_APP_FINISH_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_IS_PHOENIX_INSTALLED = "DISCORD_APP_IS_PHOENIX_INSTALLED"),
+          (IPCEvents1.APP_SELECT_LAUNCHER_DISTRIBUTION =
+            "DISCORD_APP_SELECT_LAUNCHER_DISTRIBUTION"),
+          (IPCEvents1.APP_CAN_INSTALL_PHOENIX = "DISCORD_APP_CAN_INSTALL_PHOENIX"),
           (IPCEvents1.CLIPBOARD_COPY = "DISCORD_CLIPBOARD_COPY"),
           (IPCEvents1.CLIPBOARD_CUT = "DISCORD_CLIPBOARD_CUT"),
           (IPCEvents1.CLIPBOARD_PASTE = "DISCORD_CLIPBOARD_PASTE"),
@@ -5134,6 +5178,7 @@ PacketSendRate=${config.packetSendRate}\r
           (IPCEvents1.GPU_SETTINGS_SET_CHROMIUM_SWITCHES =
             "DISCORD_GPU_SETTINGS_SET_CHROMIUM_SWITCHES"),
           (IPCEvents1.HARDWARE_GET_DISPLAY_COUNT = "DISCORD_HARDWARE_GET_DISPLAY_COUNT"),
+          (IPCEvents1.HARDWARE_GET_DEVICE_INFO = "DISCORD_HARDWARE_GET_DEVICE_INFO"),
           (IPCEvents1.INTENTS_SET_ACTIVITY = "DISCORD_INTENTS_SET_ACTIVITY"),
           (IPCEvents1.INTENTS_RESIGN_ACTIVITY = "DISCORD_INTENTS_RESIGN_ACTIVITY"),
           (IPCEvents1.NATIVE_MODULES_GET_PATHS = "DISCORD_NATIVE_MODULES_GET_PATHS"),
@@ -56026,7 +56071,7 @@ ${SUCCESS}
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "55c0b100-932e-5b51-a1d4-147dc96ee33d"));
+      (e._sentryDebugIds[n] = "e3dc5c61-7bed-5479-8597-be3887dd05ff"));
   } catch (e) {}
 })();
-//# debugId=55c0b100-932e-5b51-a1d4-147dc96ee33d
+//# debugId=e3dc5c61-7bed-5479-8597-be3887dd05ff

@@ -419,17 +419,7 @@
           iconPath = path_1.default.join(exeDir, "discord.png"),
           autostartDir = path_1.default.join(electron_1.app.getPath("appData"), "autostart"),
           electronAppName = electron_1.app.name ?? electron_1.app.getName(),
-          autostartFileName = path_1.default.join(autostartDir, electronAppName + ".desktop"),
-          desktopFile = `[Desktop Entry]
-Type=Application
-Exec=${exePath}
-Hidden=false
-NoDisplay=false
-Name=${appName}
-Icon=${iconPath}
-Comment=Text and voice chat for gamers.
-X-GNOME-Autostart-enabled=true
-`;
+          autostartFileName = path_1.default.join(autostartDir, electronAppName + ".desktop");
         function install(callback) {
           !(function () {
             try {
@@ -437,7 +427,48 @@ X-GNOME-Autostart-enabled=true
             } catch (e) {}
           })();
           try {
-            fs_1.default.writeFile(autostartFileName, desktopFile, callback);
+            fs_1.default.writeFile(
+              autostartFileName,
+              (function () {
+                let { exec, icon } = (function () {
+                  let launcher = process.env.DISCORD_LAUNCHER_PATH;
+                  if (
+                    null == launcher ||
+                    !path_1.default.isAbsolute(launcher) ||
+                    !(function (file) {
+                      try {
+                        return (
+                          fs_1.default.accessSync(file, fs_1.default.constants.X_OK),
+                          fs_1.default.statSync(file).isFile()
+                        );
+                      } catch (e) {
+                        return !1;
+                      }
+                    })(launcher)
+                  )
+                    return { exec: exePath, icon: iconPath };
+                  let launcherIcon = path_1.default.join(
+                    path_1.default.dirname(launcher),
+                    "discord.png",
+                  );
+                  return {
+                    exec: launcher,
+                    icon: fs_1.default.existsSync(launcherIcon) ? launcherIcon : iconPath,
+                  };
+                })();
+                return `[Desktop Entry]
+Type=Application
+Exec=${exec}
+Hidden=false
+NoDisplay=false
+Name=${appName}
+Icon=${icon}
+Comment=Text and voice chat for gamers.
+X-GNOME-Autostart-enabled=true
+`;
+              })(),
+              callback,
+            );
           } catch (e) {
             callback();
           }
@@ -141485,7 +141516,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "70841d39-1b1f-5239-b73e-a27d8dfe8f92"));
+      (e._sentryDebugIds[n] = "f8d9ac15-9dc2-515f-a60d-5b0820bf4732"));
   } catch (e) {}
 })();
-//# debugId=70841d39-1b1f-5239-b73e-a27d8dfe8f92
+//# debugId=f8d9ac15-9dc2-515f-a60d-5b0820bf4732

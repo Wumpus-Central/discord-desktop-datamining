@@ -44,6 +44,7 @@
             exports.WEBAPP_PATHS =
             exports.AllowedMediaOrigins =
             exports.MenuEvents =
+            exports.UpdaterHostEvents =
             exports.AnalyticsEvents =
             exports.UpdaterEvents =
               void 0),
@@ -76,6 +77,7 @@
             APP_LOADED: "APP_LOADED",
             APP_FIRST_RENDER_AFTER_READY_PAYLOAD: "APP_FIRST_RENDER_AFTER_READY_PAYLOAD",
           }),
+          (exports.UpdaterHostEvents = { HISTORY_READY: "updater:history-ready" }),
           (exports.MenuEvents = {
             OPEN_HELP: "menu:open-help",
             OPEN_SETTINGS: "menu:open-settings",
@@ -895,6 +897,7 @@
           appSettings_1 = __webpack_require__(42076),
           paths_1 = __webpack_require__(88522),
           DiscordIPC_1 = __webpack_require__(95347),
+          Constants_1 = __webpack_require__(67041),
           injectedBuildInfo = null,
           injectedUpdater = null,
           phoenixInstaller = null,
@@ -926,8 +929,14 @@
           }
           return phoenixInstaller;
         }
-        function updatePhoenix() {
-          return getPhoenixInstaller()?.sync() ?? Promise.resolve("unavailable");
+        async function updatePhoenix() {
+          let installer = getPhoenixInstaller();
+          if (null == installer) return "unavailable";
+          try {
+            return await installer.sync();
+          } finally {
+            electron_1.default.app.emit(Constants_1.UpdaterHostEvents.HISTORY_READY);
+          }
         }
         function getDistributionSwitch() {
           if (null == distributionSwitch) {
@@ -6671,6 +6680,7 @@
           }),
           (exports.webContentsSend = webContentsSend),
           (exports.init = function () {
+            let historyRelay;
             electron_1.screen.on("display-added", handleDisplayChange),
               electron_1.screen.on("display-removed", handleDisplayChange),
               electron_1.screen.on("display-metrics-changed", handleDisplayChange),
@@ -6920,24 +6930,33 @@
               ipcMain_1.default.on(Constants_1.UpdaterEvents.CHECK_FOR_UPDATES, (_evt, options) =>
                 checkForUpdatesWithUpdater(updater, options),
               ),
+              (historyRelay = new updaterHistoryRelay_1.UpdaterHistoryRelay(
+                updater,
+                () =>
+                  null == mainWindow || mainWindow.isDestroyed() ? null : mainWindow.webContents,
+                (contents, history) =>
+                  contents.send(
+                    `${DISCORD_NAMESPACE}${Constants_1.UpdaterEvents.UPDATER_HISTORY_RESPONSE}`,
+                    history,
+                  ),
+              )),
               ipcMain_1.default.on(Constants_1.UpdaterEvents.QUIT_AND_INSTALL, () => {
-                null != mainWindow && saveWindowConfig(mainWindow), (mainWindow = null);
+                historyRelay.handleQuitting(),
+                  null != mainWindow && saveWindowConfig(mainWindow),
+                  (mainWindow = null);
                 try {
                   updater.quitAndInstallUpdates();
                 } catch (e) {
                   (0, updater_1.relaunchThroughLauncher)(updater), electron_1.app.quit();
                 }
               }),
+              electron_1.app.on("before-quit", () => historyRelay.handleQuitting()),
               ipcMain_1.default.on(
                 Constants_1.UpdaterEvents.UPDATER_HISTORY_QUERY_AND_TRUNCATE,
-                () => {
-                  null != updater.queryAndTruncateHistory
-                    ? webContentsSend(
-                        Constants_1.UpdaterEvents.UPDATER_HISTORY_RESPONSE,
-                        updater.queryAndTruncateHistory(),
-                      )
-                    : webContentsSend(Constants_1.UpdaterEvents.UPDATER_HISTORY_RESPONSE, []);
-                },
+                (evt) => historyRelay.handleQuery(evt.sender, evt.senderFrame),
+              ),
+              electron_1.app.on(Constants_1.UpdaterHostEvents.HISTORY_READY, () =>
+                historyRelay.handleHistoryReady(),
               )),
               launchMainAppWindow(!1);
           }),
@@ -6994,6 +7013,7 @@
           staffDevTools_1 = __webpack_require__(1300),
           systemTray = __importStar(__webpack_require__(3967)),
           thumbarButtons = __importStar(__webpack_require__(24006)),
+          updaterHistoryRelay_1 = __webpack_require__(15556),
           webRequestDispatcher_1 = __webpack_require__(39424),
           windowRestoreState_1 = __importDefault(__webpack_require__(81641)),
           { buildInfo } = __webpack_require__(17182),
@@ -9442,6 +9462,65 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           }
           return buttons;
         }
+      },
+      15556(__unused_rspack_module, exports) {
+        "use strict";
+        Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.UpdaterHistoryRelay = void 0);
+        class UpdaterHistoryRelay {
+          _source;
+          _getMainContents;
+          _send;
+          _listener = null;
+          _watched = new WeakSet();
+          _quitting = !1;
+          constructor(source, getMainContents, send) {
+            (this._source = source), (this._getMainContents = getMainContents), (this._send = send);
+          }
+          handleQuery(contents, frame) {
+            !this._quitting &&
+              this._isMain(contents) &&
+              null != frame &&
+              !frame.detached &&
+              frame === contents.mainFrame &&
+              (this._watch(contents), (this._listener = contents), this._deliver(contents));
+          }
+          handleQuitting() {
+            (this._quitting = !0), (this._listener = null);
+          }
+          handleHistoryReady() {
+            let contents = this._listener;
+            !this._quitting &&
+              null != contents &&
+              this._isMain(contents) &&
+              this._deliver(contents);
+          }
+          _isMain(contents) {
+            return !contents.isDestroyed() && contents === this._getMainContents();
+          }
+          _deliver(contents) {
+            if (null == this._source.queryAndTruncateHistory) return void this._send(contents, []);
+            let history = this._source.queryAndTruncateHistory() ?? [];
+            try {
+              this._send(contents, history);
+            } catch (e) {
+              throw (this._source.recordEvents?.(history), e);
+            }
+          }
+          _watch(contents) {
+            if (this._watched.has(contents)) return;
+            this._watched.add(contents);
+            let forget = () => {
+              this._listener === contents && (this._listener = null);
+            };
+            contents.on("did-start-navigation", (details) => {
+              details.isMainFrame && !details.isSameDocument && forget();
+            }),
+              contents.on("render-process-gone", forget),
+              contents.once("destroyed", forget);
+          }
+        }
+        exports.UpdaterHistoryRelay = UpdaterHistoryRelay;
       },
       3925(__unused_rspack_module, exports, __webpack_require__) {
         "use strict";
@@ -12461,24 +12540,29 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
                     } catch (error) {
                       console.error("Failed to submit launcher update on quit", error);
                     }
-                  if (instance.skipDestroyOnQuit)
-                    return void console.log("Quitting without stopping the updater");
-                  instance.destroy();
+                  instance.cacheHistory();
+                  try {
+                    instance.skipDestroyOnQuit
+                      ? console.log("Quitting without stopping the updater")
+                      : instance.destroy();
+                  } finally {
+                    instance.cacheHistory();
+                  }
                 }
               }),
               null !== userDataPath)
             ) {
               let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME);
               if (fs_1.default.existsSync(eventCachePath)) {
+                let cached = null;
                 try {
-                  instance.updateEventHistory = JSON.parse(
-                    fs_1.default.readFileSync(eventCachePath).toString("utf-8"),
-                  );
+                  cached = JSON.parse(fs_1.default.readFileSync(eventCachePath).toString("utf-8"));
                 } catch (e) {
                   console.log("Failed to read updater events cache with error ", e);
                 }
                 try {
-                  fs_1.default.unlinkSync(eventCachePath);
+                  fs_1.default.unlinkSync(eventCachePath),
+                    Array.isArray(cached) && (instance.updateEventHistory = cached);
                 } catch (e) {
                   console.log("Failed to remove updater events cache with error ", e);
                 }
@@ -12489,7 +12573,9 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           (exports.createDistributionUpdater = function (distribution) {
             if (null == instanceOptions) return null;
             let updater = new Updater({ ...instanceOptions, distribution });
-            return updater.distribution !== distribution ? (updater.destroy(), null) : updater;
+            return updater.distribution !== distribution
+              ? (updater.destroy(), null)
+              : (instance?.valid && updater.forwardHistoryTo(instance), updater);
           }),
           (exports.getUpdater = function () {
             return null != instance && instance.valid ? instance : null;
@@ -13153,6 +13239,8 @@ launch_with_retries "$@"`),
           nextRequestId;
           requests;
           updateEventHistory;
+          historyDistribution = "app";
+          historyTarget = null;
           isRunningInBackground;
           currentlyDownloading;
           currentlyInstalling;
@@ -13214,7 +13302,8 @@ launch_with_retries "$@"`),
               (this.nativeUpdater = new nativeUpdaterModule.Updater({
                 response_handler: this._handleResponse.bind(this),
                 ...options,
-              }));
+              })),
+              (this.historyDistribution = this.distribution ?? "app");
           }
           get valid() {
             return null != this.nativeUpdater;
@@ -13401,7 +13490,7 @@ launch_with_retries "$@"`),
             "object" == typeof transformedEvent &&
               null !== transformedEvent &&
               (validTransformedEvent = transformedEvent),
-              this.updateEventHistory.push({ type: "analytics", ...validTransformedEvent });
+              this._recordEvent({ type: "analytics", ...validTransformedEvent });
           }
           _transformAnalyticEvent(event) {
             return (
@@ -13541,21 +13630,8 @@ launch_with_retries "$@"`),
                     `Will Restart from ${path_1.default.resolve(process_1.default.execPath)} to ${null != launcher ? `${launcher.executable} for ` : ""}${path_1.default.resolve(hostExePath)}`,
                   );
               }
-              try {
-                let userDataPath = __webpack_require__(17424).getUserData();
-                if (null !== userDataPath) {
-                  let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME),
-                    updaterEvents = this.queryAndTruncateHistory();
-                  updaterEvents.length > 0 &&
-                    fs_1.default.writeFile(eventCachePath, JSON.stringify(updaterEvents), (e) => {
-                      null != e &&
-                        console.warn("splashScreen: Failed writing updaterEvents with error: ", e);
-                    });
-                } else console.error("Error caching updater events: could not build userDataPath");
-              } catch (e) {
-                console.error(`Error caching updater events: ${e}`);
-              }
-              analytics.getDesktopTTI().trackSplashWindowRestart(),
+              this.cacheHistory(),
+                analytics.getDesktopTTI().trackSplashWindowRestart(),
                 "osx" === platform
                   ? console.log(
                       `Quitting for update from ${path_1.default.resolve(process_1.default.execPath)} to ${path_1.default.resolve(hostExePath)}`,
@@ -13611,7 +13687,7 @@ launch_with_retries "$@"`),
               ? (progress.state === exports.TASK_STATE_COMPLETE ||
                   progress.state === exports.TASK_STATE_FAILED) &&
                 ((this.currentlyDownloading[name] = !1),
-                this.updateEventHistory.push({
+                this._recordEvent({
                   type: "downloaded-module",
                   name: name,
                   now: now,
@@ -13619,7 +13695,7 @@ launch_with_retries "$@"`),
                   receivedBytes: progress.bytesProcessed,
                 }))
               : ((this.currentlyDownloading[name] = !0),
-                this.updateEventHistory.push({ type: "downloading-module", name: name, now: now }));
+                this._recordEvent({ type: "downloading-module", name: name, now: now }));
           }
           _recordInstallProgress(name, progress, newVersion, isDelta) {
             let now = String(process_1.default.hrtime.bigint());
@@ -13627,7 +13703,7 @@ launch_with_retries "$@"`),
               ? (progress.state === exports.TASK_STATE_COMPLETE ||
                   progress.state === exports.TASK_STATE_FAILED) &&
                 ((this.currentlyInstalling[name] = !1),
-                this.updateEventHistory.push({
+                this._recordEvent({
                   type: "installed-module",
                   name,
                   now,
@@ -13637,7 +13713,7 @@ launch_with_retries "$@"`),
                   foreground: !this.isRunningInBackground,
                 }))
               : ((this.currentlyInstalling[name] = !0),
-                this.updateEventHistory.push({
+                this._recordEvent({
                   type: "installing-module",
                   name,
                   now,
@@ -13764,6 +13840,48 @@ launch_with_retries "$@"`),
           }
           setRunningInBackground() {
             this.isRunningInBackground = !0;
+          }
+          _recordEvent(event) {
+            let tagged = { ...event, distribution: this.historyDistribution };
+            null != this.historyTarget
+              ? this.historyTarget.recordEvents([tagged])
+              : this.updateEventHistory.push(tagged);
+          }
+          recordEvents(events) {
+            this.updateEventHistory?.push(...events);
+          }
+          forwardHistoryTo(target) {
+            (this.historyTarget = target), target.recordEvents(this.queryAndTruncateHistory());
+          }
+          cacheHistory() {
+            let updaterEvents = this.updateEventHistory;
+            if (null == updaterEvents || 0 === updaterEvents.length) return;
+            let tempPath = null;
+            try {
+              let userDataPath = __webpack_require__(17424).getUserData();
+              if (null === userDataPath)
+                return void console.error(
+                  "Error caching updater events: could not build userDataPath",
+                );
+              let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME),
+                cached = [];
+              try {
+                let parsed = JSON.parse(
+                  fs_1.default.readFileSync(eventCachePath).toString("utf-8"),
+                );
+                cached = Array.isArray(parsed) ? parsed : [];
+              } catch {}
+              (tempPath = `${eventCachePath}.tmp`),
+                fs_1.default.writeFileSync(tempPath, JSON.stringify([...cached, ...updaterEvents])),
+                fs_1.default.renameSync(tempPath, eventCachePath),
+                (tempPath = null),
+                updaterEvents.splice(0, updaterEvents.length);
+            } catch (e) {
+              if ((console.error(`Error caching updater events: ${e}`), null != tempPath))
+                try {
+                  fs_1.default.unlinkSync(tempPath);
+                } catch {}
+            }
           }
           queryAndTruncateHistory() {
             let history = this.updateEventHistory;
@@ -20851,7 +20969,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "9765c4d7-7551-50cb-a694-9b7f0c895f9e"));
+      (e._sentryDebugIds[n] = "04b88043-10ed-571e-b309-6d23db9b106c"));
   } catch (e) {}
 })();
-//# debugId=9765c4d7-7551-50cb-a694-9b7f0c895f9e
+//# debugId=04b88043-10ed-571e-b309-6d23db9b106c

@@ -569,10 +569,11 @@
                 DiscordIPC_1.IPCEvents.APP_UPDATE_PHOENIX,
               );
             },
-            beginDistributionSwitch: function (distribution) {
+            beginDistributionSwitch: function (distribution, options) {
               return DiscordIPC_1.DiscordIPC.renderer.invoke(
                 DiscordIPC_1.IPCEvents.APP_BEGIN_DISTRIBUTION_SWITCH,
                 distribution,
+                options,
               );
             },
             finishDistributionSwitch: function () {
@@ -56102,7 +56103,7 @@ ${SUCCESS}
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "1739b364-0dc0-5511-b0d1-9fe2469ec6c2"));
+      (e._sentryDebugIds[n] = "9b4788ce-c1ad-57f1-a749-3496fcdce1c5"));
   } catch (e) {}
 })();
-//# debugId=1739b364-0dc0-5511-b0d1-9fe2469ec6c2
+//# debugId=9b4788ce-c1ad-57f1-a749-3496fcdce1c5

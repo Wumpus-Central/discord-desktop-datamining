@@ -15,6 +15,7 @@
             exports.WEBAPP_PATHS =
             exports.AllowedMediaOrigins =
             exports.MenuEvents =
+            exports.UpdaterHostEvents =
             exports.AnalyticsEvents =
             exports.UpdaterEvents =
               void 0),
@@ -47,6 +48,7 @@
             APP_LOADED: "APP_LOADED",
             APP_FIRST_RENDER_AFTER_READY_PAYLOAD: "APP_FIRST_RENDER_AFTER_READY_PAYLOAD",
           }),
+          (exports.UpdaterHostEvents = { HISTORY_READY: "updater:history-ready" }),
           (exports.MenuEvents = {
             OPEN_HELP: "menu:open-help",
             OPEN_SETTINGS: "menu:open-settings",
@@ -246,6 +248,7 @@
           appSettings_1 = __webpack_require__(849),
           paths_1 = __webpack_require__(9635),
           DiscordIPC_1 = __webpack_require__(7694),
+          Constants_1 = __webpack_require__(794),
           injectedBuildInfo = null,
           injectedUpdater = null,
           phoenixInstaller = null,
@@ -277,8 +280,14 @@
           }
           return phoenixInstaller;
         }
-        function updatePhoenix() {
-          return getPhoenixInstaller()?.sync() ?? Promise.resolve("unavailable");
+        async function updatePhoenix() {
+          let installer = getPhoenixInstaller();
+          if (null == installer) return "unavailable";
+          try {
+            return await installer.sync();
+          } finally {
+            electron_1.default.app.emit(Constants_1.UpdaterHostEvents.HISTORY_READY);
+          }
         }
         function getDistributionSwitch() {
           if (null == distributionSwitch) {
@@ -5697,24 +5706,29 @@
                     } catch (error) {
                       console.error("Failed to submit launcher update on quit", error);
                     }
-                  if (instance.skipDestroyOnQuit)
-                    return void console.log("Quitting without stopping the updater");
-                  instance.destroy();
+                  instance.cacheHistory();
+                  try {
+                    instance.skipDestroyOnQuit
+                      ? console.log("Quitting without stopping the updater")
+                      : instance.destroy();
+                  } finally {
+                    instance.cacheHistory();
+                  }
                 }
               }),
               null !== userDataPath)
             ) {
               let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME);
               if (fs_1.default.existsSync(eventCachePath)) {
+                let cached = null;
                 try {
-                  instance.updateEventHistory = JSON.parse(
-                    fs_1.default.readFileSync(eventCachePath).toString("utf-8"),
-                  );
+                  cached = JSON.parse(fs_1.default.readFileSync(eventCachePath).toString("utf-8"));
                 } catch (e) {
                   console.log("Failed to read updater events cache with error ", e);
                 }
                 try {
-                  fs_1.default.unlinkSync(eventCachePath);
+                  fs_1.default.unlinkSync(eventCachePath),
+                    Array.isArray(cached) && (instance.updateEventHistory = cached);
                 } catch (e) {
                   console.log("Failed to remove updater events cache with error ", e);
                 }
@@ -5725,7 +5739,9 @@
           (exports.createDistributionUpdater = function (distribution) {
             if (null == instanceOptions) return null;
             let updater = new Updater({ ...instanceOptions, distribution });
-            return updater.distribution !== distribution ? (updater.destroy(), null) : updater;
+            return updater.distribution !== distribution
+              ? (updater.destroy(), null)
+              : (instance?.valid && updater.forwardHistoryTo(instance), updater);
           }),
           (exports.getUpdater = function () {
             return null != instance && instance.valid ? instance : null;
@@ -6389,6 +6405,8 @@ launch_with_retries "$@"`),
           nextRequestId;
           requests;
           updateEventHistory;
+          historyDistribution = "app";
+          historyTarget = null;
           isRunningInBackground;
           currentlyDownloading;
           currentlyInstalling;
@@ -6450,7 +6468,8 @@ launch_with_retries "$@"`),
               (this.nativeUpdater = new nativeUpdaterModule.Updater({
                 response_handler: this._handleResponse.bind(this),
                 ...options,
-              }));
+              })),
+              (this.historyDistribution = this.distribution ?? "app");
           }
           get valid() {
             return null != this.nativeUpdater;
@@ -6637,7 +6656,7 @@ launch_with_retries "$@"`),
             "object" == typeof transformedEvent &&
               null !== transformedEvent &&
               (validTransformedEvent = transformedEvent),
-              this.updateEventHistory.push({ type: "analytics", ...validTransformedEvent });
+              this._recordEvent({ type: "analytics", ...validTransformedEvent });
           }
           _transformAnalyticEvent(event) {
             return (
@@ -6777,21 +6796,8 @@ launch_with_retries "$@"`),
                     `Will Restart from ${path_1.default.resolve(process_1.default.execPath)} to ${null != launcher ? `${launcher.executable} for ` : ""}${path_1.default.resolve(hostExePath)}`,
                   );
               }
-              try {
-                let userDataPath = __webpack_require__(2353).getUserData();
-                if (null !== userDataPath) {
-                  let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME),
-                    updaterEvents = this.queryAndTruncateHistory();
-                  updaterEvents.length > 0 &&
-                    fs_1.default.writeFile(eventCachePath, JSON.stringify(updaterEvents), (e) => {
-                      null != e &&
-                        console.warn("splashScreen: Failed writing updaterEvents with error: ", e);
-                    });
-                } else console.error("Error caching updater events: could not build userDataPath");
-              } catch (e) {
-                console.error(`Error caching updater events: ${e}`);
-              }
-              analytics.getDesktopTTI().trackSplashWindowRestart(),
+              this.cacheHistory(),
+                analytics.getDesktopTTI().trackSplashWindowRestart(),
                 "osx" === platform
                   ? console.log(
                       `Quitting for update from ${path_1.default.resolve(process_1.default.execPath)} to ${path_1.default.resolve(hostExePath)}`,
@@ -6847,7 +6853,7 @@ launch_with_retries "$@"`),
               ? (progress.state === exports.TASK_STATE_COMPLETE ||
                   progress.state === exports.TASK_STATE_FAILED) &&
                 ((this.currentlyDownloading[name] = !1),
-                this.updateEventHistory.push({
+                this._recordEvent({
                   type: "downloaded-module",
                   name: name,
                   now: now,
@@ -6855,7 +6861,7 @@ launch_with_retries "$@"`),
                   receivedBytes: progress.bytesProcessed,
                 }))
               : ((this.currentlyDownloading[name] = !0),
-                this.updateEventHistory.push({ type: "downloading-module", name: name, now: now }));
+                this._recordEvent({ type: "downloading-module", name: name, now: now }));
           }
           _recordInstallProgress(name, progress, newVersion, isDelta) {
             let now = String(process_1.default.hrtime.bigint());
@@ -6863,7 +6869,7 @@ launch_with_retries "$@"`),
               ? (progress.state === exports.TASK_STATE_COMPLETE ||
                   progress.state === exports.TASK_STATE_FAILED) &&
                 ((this.currentlyInstalling[name] = !1),
-                this.updateEventHistory.push({
+                this._recordEvent({
                   type: "installed-module",
                   name,
                   now,
@@ -6873,7 +6879,7 @@ launch_with_retries "$@"`),
                   foreground: !this.isRunningInBackground,
                 }))
               : ((this.currentlyInstalling[name] = !0),
-                this.updateEventHistory.push({
+                this._recordEvent({
                   type: "installing-module",
                   name,
                   now,
@@ -7000,6 +7006,48 @@ launch_with_retries "$@"`),
           }
           setRunningInBackground() {
             this.isRunningInBackground = !0;
+          }
+          _recordEvent(event) {
+            let tagged = { ...event, distribution: this.historyDistribution };
+            null != this.historyTarget
+              ? this.historyTarget.recordEvents([tagged])
+              : this.updateEventHistory.push(tagged);
+          }
+          recordEvents(events) {
+            this.updateEventHistory?.push(...events);
+          }
+          forwardHistoryTo(target) {
+            (this.historyTarget = target), target.recordEvents(this.queryAndTruncateHistory());
+          }
+          cacheHistory() {
+            let updaterEvents = this.updateEventHistory;
+            if (null == updaterEvents || 0 === updaterEvents.length) return;
+            let tempPath = null;
+            try {
+              let userDataPath = __webpack_require__(2353).getUserData();
+              if (null === userDataPath)
+                return void console.error(
+                  "Error caching updater events: could not build userDataPath",
+                );
+              let eventCachePath = path_1.default.join(userDataPath, EVENT_CACHE_FILENAME),
+                cached = [];
+              try {
+                let parsed = JSON.parse(
+                  fs_1.default.readFileSync(eventCachePath).toString("utf-8"),
+                );
+                cached = Array.isArray(parsed) ? parsed : [];
+              } catch {}
+              (tempPath = `${eventCachePath}.tmp`),
+                fs_1.default.writeFileSync(tempPath, JSON.stringify([...cached, ...updaterEvents])),
+                fs_1.default.renameSync(tempPath, eventCachePath),
+                (tempPath = null),
+                updaterEvents.splice(0, updaterEvents.length);
+            } catch (e) {
+              if ((console.error(`Error caching updater events: ${e}`), null != tempPath))
+                try {
+                  fs_1.default.unlinkSync(tempPath);
+                } catch {}
+            }
           }
           queryAndTruncateHistory() {
             let history = this.updateEventHistory;
@@ -12910,7 +12958,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "7724c691-1927-517d-bcec-359d3225bc65"));
+      (e._sentryDebugIds[n] = "87a1e768-9d80-5450-a014-88e27debc396"));
   } catch (e) {}
 })();
-//# debugId=7724c691-1927-517d-bcec-359d3225bc65
+//# debugId=87a1e768-9d80-5450-a014-88e27debc396

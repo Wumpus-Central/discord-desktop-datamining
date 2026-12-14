@@ -1335,6 +1335,7 @@
           (exports.DISCORD_UUID = void 0),
           (exports.registerClipsDirectory = registerClipsDirectory),
           (exports.resolveClipProtocolPath = resolveClipProtocolPath),
+          (exports.deleteLeftoverTempClips = deleteLeftoverTempClips),
           (exports.setupClipsProtocol = function () {
             electron_1.protocol.handle(constants_1.DISCORD_CLIP_PROTOCOL, async function (request) {
               let pathname = resolveClipProtocolPath(request.url);
@@ -1544,6 +1545,24 @@
               return filepath;
           }
           return null;
+        }
+        async function deleteLeftoverTempClips() {
+          try {
+            let directory = path_1.default.join(electron_1.app.getPath("temp"), "Discord Clips"),
+              entries = await promises_1.default.readdir(directory, { withFileTypes: !0 }),
+              now = Date.now();
+            await Promise.allSettled(
+              entries
+                .filter((entry) => entry.isFile() && ".mp4" === path_1.default.extname(entry.name))
+                .map(async (entry) => {
+                  let filepath = path_1.default.join(directory, entry.name);
+                  Math.abs(now - (await promises_1.default.stat(filepath)).mtimeMs) > 36e5 &&
+                    (await promises_1.default.rm(filepath, { force: !0 }));
+                }),
+            );
+          } catch (e) {
+            "ENOENT" !== e.code && clipsLogger.warn("Could not delete leftover temp clips:", e);
+          }
         }
         async function findDiscordUUIDBox(handle, fileSize) {
           let headerBuffer = Buffer.alloc(24);
@@ -6515,8 +6534,9 @@
               __webpack_require__(44421).injectFeaturesBackend(appFeatures.getFeatures()),
               __webpack_require__(83445),
               __webpack_require__(54266);
-            let { setupClipsProtocol } = __webpack_require__(87495);
+            let { setupClipsProtocol, deleteLeftoverTempClips } = __webpack_require__(87495);
             setupClipsProtocol(),
+              deleteLeftoverTempClips(),
               __webpack_require__(87375),
               __webpack_require__(57559).injectGpuSettingsBackend(GPUSettings),
               __webpack_require__(1188).injectUpdater(updater),
@@ -20969,7 +20989,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "04b88043-10ed-571e-b309-6d23db9b106c"));
+      (e._sentryDebugIds[n] = "3218067d-a07c-5652-938e-e9bc9c77a4bd"));
   } catch (e) {}
 })();
-//# debugId=04b88043-10ed-571e-b309-6d23db9b106c
+//# debugId=3218067d-a07c-5652-938e-e9bc9c77a4bd

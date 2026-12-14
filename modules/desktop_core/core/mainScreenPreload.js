@@ -717,6 +717,9 @@
               metadata,
             );
           }),
+          (exports.writeTempClip = writeTempClip),
+          (exports.readTempClip = readTempClip),
+          (exports.deleteTempClip = deleteTempClip),
           (exports.getClipProtocolURLFromPath = function (filepath) {
             let clipURL = new URL((0, node_url_1.pathToFileURL)(filepath).toString());
             return (
@@ -726,12 +729,44 @@
           }),
           (exports.debugListStashedClipDeciderSessions = debugListStashedClipDeciderSessions),
           (exports.debugReadStashedClipDeciderData = debugReadStashedClipDeciderData);
-        let node_fs_1 = __importDefault(__webpack_require__(73024)),
+        let node_crypto_1 = __webpack_require__(77598),
+          node_fs_1 = __importDefault(__webpack_require__(73024)),
           node_url_1 = __webpack_require__(73136),
           path_1 = __importDefault(__webpack_require__(16928)),
           constants_1 = __webpack_require__(44089),
           DiscordIPC_1 = __webpack_require__(95347),
           paths_1 = __webpack_require__(7673);
+        async function writeTempClip(data) {
+          let directory = await getTempClipsDirectory();
+          await node_fs_1.default.promises.mkdir(directory, { recursive: !0 });
+          let filepath = path_1.default.join(directory, `${(0, node_crypto_1.randomUUID)()}.mp4`);
+          try {
+            await node_fs_1.default.promises.writeFile(filepath, data, { flag: "wx" });
+          } catch (e) {
+            throw (await node_fs_1.default.promises.rm(filepath, { force: !0 }), e);
+          }
+          return filepath;
+        }
+        async function readTempClip(filepath) {
+          return node_fs_1.default.promises.readFile(await resolveTempClipPath(filepath));
+        }
+        async function deleteTempClip(filepath) {
+          await node_fs_1.default.promises.rm(await resolveTempClipPath(filepath), { force: !0 });
+        }
+        async function getTempClipsDirectory() {
+          return path_1.default.join(await (0, paths_1.getPath)("temp"), "Discord Clips");
+        }
+        async function resolveTempClipPath(filepath) {
+          let directory = await getTempClipsDirectory(),
+            relative = path_1.default.relative(directory, path_1.default.resolve(filepath));
+          if (
+            "" === relative ||
+            relative !== path_1.default.basename(relative) ||
+            ".mp4" !== path_1.default.extname(relative)
+          )
+            throw Error("Not a temp clip path");
+          return path_1.default.join(directory, relative);
+        }
         async function debugListStashedClipDeciderSessions() {
           let entries,
             desktop = await (0, paths_1.getPath)("desktop"),
@@ -56067,7 +56102,7 @@ ${SUCCESS}
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "b6914fa4-8d20-5444-8a28-f1785a163e6b"));
+      (e._sentryDebugIds[n] = "1739b364-0dc0-5511-b0d1-9fe2469ec6c2"));
   } catch (e) {}
 })();
-//# debugId=b6914fa4-8d20-5444-8a28-f1785a163e6b
+//# debugId=1739b364-0dc0-5511-b0d1-9fe2469ec6c2

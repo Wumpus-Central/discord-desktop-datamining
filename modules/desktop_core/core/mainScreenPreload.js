@@ -1887,6 +1887,7 @@
             return mod && mod.__esModule ? mod : { default: mod };
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.supportsShimPort = void 0),
           (exports.create = function (key, options) {
             return DiscordIPC_1.DiscordIPC.renderer.invoke(
               DiscordIPC_1.IPCEvents.FRAME_VIEW_CREATE,
@@ -2017,12 +2018,13 @@
           EXIT = "exit",
           UNDER = "under",
           events = new events_1.default();
-        DiscordIPC_1.DiscordIPC.renderer.on(
-          DiscordIPC_1.IPCEvents.FRAME_VIEW_MESSAGE,
-          (_, key, message, origin) => {
-            events.emit(MESSAGE, key, message, origin);
-          },
-        ),
+        (exports.supportsShimPort = !0),
+          DiscordIPC_1.DiscordIPC.renderer.on(
+            DiscordIPC_1.IPCEvents.FRAME_VIEW_MESSAGE,
+            (_, key, message, origin) => {
+              events.emit(MESSAGE, key, message, origin);
+            },
+          ),
           DiscordIPC_1.DiscordIPC.renderer.on(DiscordIPC_1.IPCEvents.FRAME_VIEW_LOAD, (_, key) => {
             events.emit(LOAD, key);
           }),
@@ -56103,7 +56105,7 @@ ${SUCCESS}
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "9b4788ce-c1ad-57f1-a749-3496fcdce1c5"));
+      (e._sentryDebugIds[n] = "f2acd20f-68f5-5b9a-b0e0-2ab697e0655d"));
   } catch (e) {}
 })();
-//# debugId=9b4788ce-c1ad-57f1-a749-3496fcdce1c5
+//# debugId=f2acd20f-68f5-5b9a-b0e0-2ab697e0655d

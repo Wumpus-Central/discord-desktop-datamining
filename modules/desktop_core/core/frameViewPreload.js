@@ -183,8 +183,9 @@
         }
         async function start() {
           let options = await DiscordIPC_1.DiscordIPC.renderer.invoke(
-            DiscordIPC_1.IPCEvents.FRAME_VIEW_SHELL_READY,
-          );
+              DiscordIPC_1.IPCEvents.FRAME_VIEW_SHELL_READY,
+            ),
+            owner = window.opener;
           for (let element of ((window.opener = null),
           (window.name = ""),
           [document.documentElement, document.body]))
@@ -196,16 +197,26 @@
               background: "transparent",
             });
           document.body.replaceChildren();
-          let element = document.createElement("iframe");
-          Object.assign(element.style, {
-            position: "absolute",
-            left: "0",
-            top: "0",
-            width: "100%",
-            height: "100%",
-            border: "0",
-            display: "block",
+          let element = document.createElement("iframe"),
+            frameOrigin = new URL(options.src).origin;
+          window.addEventListener("message", (event) => {
+            event.isTrusted &&
+              null != owner &&
+              event.source === owner &&
+              event.origin === window.location.origin &&
+              1 === event.ports.length &&
+              event.data?.targetOrigin === frameOrigin &&
+              element.contentWindow?.postMessage(event.data.message, frameOrigin, [event.ports[0]]);
           }),
+            Object.assign(element.style, {
+              position: "absolute",
+              left: "0",
+              top: "0",
+              width: "100%",
+              height: "100%",
+              border: "0",
+              display: "block",
+            }),
             element.setAttribute("sandbox", options.sandbox),
             element.setAttribute("allow", options.allow),
             (element.referrerPolicy = options.referrerPolicy),
@@ -565,7 +576,7 @@
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "9bf8a6de-0842-50b9-8274-25cf6a7f8be8"));
+      (e._sentryDebugIds[n] = "ef51ee89-0747-56c4-abd9-c66ca42a5e43"));
   } catch (e) {}
 })();
-//# debugId=9bf8a6de-0842-50b9-8274-25cf6a7f8be8
+//# debugId=ef51ee89-0747-56c4-abd9-c66ca42a5e43

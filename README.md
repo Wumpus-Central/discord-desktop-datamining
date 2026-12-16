@@ -2,7 +2,7 @@
 
 ## development versions
 
-**host: 1.0.1061**
+**host: 1.0.1062**
 
 | module | version |
 | ------ | :-----: |

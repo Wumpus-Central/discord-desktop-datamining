@@ -890,6 +890,7 @@
         let electron_1 = __importDefault(__webpack_require__(91288)),
           process1 = __importStar(__webpack_require__(932)),
           distributionSwitch_1 = __webpack_require__(32404),
+          launcherSettings_1 = __webpack_require__(94247),
           phoenixInstaller_1 = __webpack_require__(49559),
           phoenixOsFloor_1 = __webpack_require__(29411),
           pinnedManifest_1 = __webpack_require__(68529),
@@ -1096,7 +1097,10 @@
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_SELECT_LAUNCHER_DISTRIBUTION,
-            async (_, distribution) => selectLauncherDistribution(distribution),
+            async (_, distribution) =>
+              (0, launcherSettings_1.isLauncherDistribution)(distribution)
+                ? selectLauncherDistribution(distribution)
+                : "unavailable",
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_UPDATE_PHOENIX,
@@ -11162,9 +11166,11 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           selectForNextLaunch(distribution) {
             return "idle" !== this._state
               ? Promise.resolve("busy")
-              : ((this._state = "selecting"),
-                (this._selection = this._select(distribution)),
-                this._selection);
+              : (0, launcherSettings_1.isLauncherDistribution)(distribution)
+                ? ((this._state = "selecting"),
+                  (this._selection = this._select(distribution)),
+                  this._selection)
+                : Promise.resolve("unavailable");
           }
           async _select(distribution) {
             let { rootPath } = this._options,
@@ -11401,6 +11407,7 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             exports.LAUNCHER_SETTINGS_MAX_BYTES =
             exports.LAUNCHER_SETTINGS_FILE =
               void 0),
+          (exports.isLauncherDistribution = isLauncherDistribution),
           (exports.rootString = rootString),
           (exports.launcherDistribution = function (text) {
             return "phoenix" === rootString(text, DISTRIBUTION_KEY) ? "phoenix" : "app";
@@ -11414,7 +11421,11 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             return updateRootLine(
               rootPath,
               DISTRIBUTION_KEY,
-              `${DISTRIBUTION_KEY} = "${distribution}"`,
+              (function (distribution) {
+                if (!isLauncherDistribution(distribution))
+                  throw Error("Invalid launcher distribution");
+                return `${DISTRIBUTION_KEY} = "${distribution}"`;
+              })(distribution),
             );
           }),
           (exports.restoreLauncherDistribution = restoreLauncherDistribution),
@@ -11424,7 +11435,14 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           (exports.restorePhoenixRetry = restorePhoenixRetry);
         let crypto_1 = __importDefault(__webpack_require__(76982)),
           fs_1 = __importDefault(__webpack_require__(79896)),
-          path_1 = __importDefault(__webpack_require__(16928));
+          path_1 = __importDefault(__webpack_require__(16928)),
+          LAUNCHER_DISTRIBUTIONS = ["app", "phoenix"];
+        function isLauncherDistribution(value) {
+          return (
+            "string" == typeof value &&
+            LAUNCHER_DISTRIBUTIONS.some((distribution) => distribution === value)
+          );
+        }
         (exports.LAUNCHER_SETTINGS_FILE = "launcher_settings.toml"),
           (exports.LAUNCHER_SETTINGS_MAX_BYTES = 4096);
         let DISTRIBUTION_KEY = "distribution";
@@ -11524,6 +11542,8 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           }
         }
         function withRootLine(text, key, line) {
+          if (null != line && /[\r\n]/.test(line))
+            throw new UnreadableLauncherSettingsError("replacement contains a line ending");
           if (null == text || "" === text)
             return {
               text:
@@ -21011,7 +21031,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "e983b09f-91e5-5917-97e6-6ad6a5f6c42d"));
+      (e._sentryDebugIds[n] = "6eae3407-e962-5023-a905-17e84071acad"));
   } catch (e) {}
 })();
-//# debugId=e983b09f-91e5-5917-97e6-6ad6a5f6c42d
+//# debugId=6eae3407-e962-5023-a905-17e84071acad

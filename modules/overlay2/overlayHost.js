@@ -241,6 +241,7 @@
         let electron_1 = __importDefault(__webpack_require__(1288)),
           process1 = __importStar(__webpack_require__(932)),
           distributionSwitch_1 = __webpack_require__(9563),
+          launcherSettings_1 = __webpack_require__(8128),
           phoenixInstaller_1 = __webpack_require__(240),
           phoenixOsFloor_1 = __webpack_require__(5420),
           pinnedManifest_1 = __webpack_require__(6538),
@@ -447,7 +448,10 @@
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_SELECT_LAUNCHER_DISTRIBUTION,
-            async (_, distribution) => selectLauncherDistribution(distribution),
+            async (_, distribution) =>
+              (0, launcherSettings_1.isLauncherDistribution)(distribution)
+                ? selectLauncherDistribution(distribution)
+                : "unavailable",
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_UPDATE_PHOENIX,
@@ -4308,9 +4312,11 @@
           selectForNextLaunch(distribution) {
             return "idle" !== this._state
               ? Promise.resolve("busy")
-              : ((this._state = "selecting"),
-                (this._selection = this._select(distribution)),
-                this._selection);
+              : (0, launcherSettings_1.isLauncherDistribution)(distribution)
+                ? ((this._state = "selecting"),
+                  (this._selection = this._select(distribution)),
+                  this._selection)
+                : Promise.resolve("unavailable");
           }
           async _select(distribution) {
             let { rootPath } = this._options,
@@ -4547,6 +4553,7 @@
             exports.LAUNCHER_SETTINGS_MAX_BYTES =
             exports.LAUNCHER_SETTINGS_FILE =
               void 0),
+          (exports.isLauncherDistribution = isLauncherDistribution),
           (exports.rootString = rootString),
           (exports.launcherDistribution = function (text) {
             return "phoenix" === rootString(text, DISTRIBUTION_KEY) ? "phoenix" : "app";
@@ -4560,7 +4567,11 @@
             return updateRootLine(
               rootPath,
               DISTRIBUTION_KEY,
-              `${DISTRIBUTION_KEY} = "${distribution}"`,
+              (function (distribution) {
+                if (!isLauncherDistribution(distribution))
+                  throw Error("Invalid launcher distribution");
+                return `${DISTRIBUTION_KEY} = "${distribution}"`;
+              })(distribution),
             );
           }),
           (exports.restoreLauncherDistribution = restoreLauncherDistribution),
@@ -4570,7 +4581,14 @@
           (exports.restorePhoenixRetry = restorePhoenixRetry);
         let crypto_1 = __importDefault(__webpack_require__(6982)),
           fs_1 = __importDefault(__webpack_require__(9896)),
-          path_1 = __importDefault(__webpack_require__(6928));
+          path_1 = __importDefault(__webpack_require__(6928)),
+          LAUNCHER_DISTRIBUTIONS = ["app", "phoenix"];
+        function isLauncherDistribution(value) {
+          return (
+            "string" == typeof value &&
+            LAUNCHER_DISTRIBUTIONS.some((distribution) => distribution === value)
+          );
+        }
         (exports.LAUNCHER_SETTINGS_FILE = "launcher_settings.toml"),
           (exports.LAUNCHER_SETTINGS_MAX_BYTES = 4096);
         let DISTRIBUTION_KEY = "distribution";
@@ -4670,6 +4688,8 @@
           }
         }
         function withRootLine(text, key, line) {
+          if (null != line && /[\r\n]/.test(line))
+            throw new UnreadableLauncherSettingsError("replacement contains a line ending");
           if (null == text || "" === text)
             return {
               text:
@@ -12980,7 +13000,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "d23b3752-45c4-5f8b-a82f-398acbccaa3f"));
+      (e._sentryDebugIds[n] = "c8639df6-9b5b-5b88-ab48-443ce4e40072"));
   } catch (e) {}
 })();
-//# debugId=d23b3752-45c4-5f8b-a82f-398acbccaa3f
+//# debugId=c8639df6-9b5b-5b88-ab48-443ce4e40072

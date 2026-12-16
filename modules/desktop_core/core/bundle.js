@@ -2803,7 +2803,9 @@
               return await navigate(exec, doc, params.url);
             case "Page.reload":
               return (
-                await exec("Runtime.evaluate", { expression: "location.reload()" }),
+                await exec("Runtime.evaluate", {
+                  expression: "setTimeout(() => location.reload(), 30)",
+                }),
                 forgetDocument(doc),
                 {}
               );
@@ -21035,7 +21037,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "33f6ad21-6c45-54cb-b599-90e616f0631b"));
+      (e._sentryDebugIds[n] = "75d4dbb4-5682-5737-8b78-958889ec4afb"));
   } catch (e) {}
 })();
-//# debugId=33f6ad21-6c45-54cb-b599-90e616f0631b
+//# debugId=75d4dbb4-5682-5737-8b78-958889ec4afb

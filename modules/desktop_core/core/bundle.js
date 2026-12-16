@@ -7052,7 +7052,8 @@
             test: void 0,
             networkDebugLog: process.env.DISCORD_NETWORK_DEBUG_LOG,
           },
-          webAppLoaded = !1;
+          webAppLoaded = !1,
+          webAppLoadTimeoutScheduled = !1;
         function getSanitizedPath(path) {
           return new url_1.default.URL(path, exports.WEBAPP_ENDPOINT).pathname;
         }
@@ -7236,12 +7237,15 @@
             bootstrapModules_1.analytics?.getDesktopTTI?.().trackMainWindowLoadStart(),
             (lastPageLoadFailed = !1),
             mainWindow?.loadURL(URL_TO_LOAD),
-            setTimeout(() => {
-              if (!webAppLoaded && 0.05 > Math.random()) {
-                let sentry = crashReporterSetup_1.crashReporterSetup.getGlobalSentry();
-                null != sentry && sentry.captureMessage("WebApp timed out loading (timeout=60s)");
-              }
-            }, 6e4);
+            webAppLoadTimeoutScheduled ||
+              ((webAppLoadTimeoutScheduled = !0),
+              setTimeout(() => {
+                if (!webAppLoaded && 0.05 > Math.random()) {
+                  let sentry = crashReporterSetup_1.crashReporterSetup.getGlobalSentry();
+                  null != sentry &&
+                    sentry.captureMessage("WebApp failed to load within 60s of launch");
+                }
+              }, 6e4));
         }
         let DEFAULT_BACKGROUND_COLOR = "#2f3136",
           BACKGROUND_COLOR_KEY = "BACKGROUND_COLOR";
@@ -21031,7 +21035,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "6eae3407-e962-5023-a905-17e84071acad"));
+      (e._sentryDebugIds[n] = "33f6ad21-6c45-54cb-b599-90e616f0631b"));
   } catch (e) {}
 })();
-//# debugId=6eae3407-e962-5023-a905-17e84071acad
+//# debugId=33f6ad21-6c45-54cb-b599-90e616f0631b

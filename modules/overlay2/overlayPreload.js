@@ -586,6 +586,11 @@
                 DiscordIPC_1.IPCEvents.APP_IS_PHOENIX_INSTALLED,
               );
             },
+            getPhoenixVersion: function () {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_GET_PHOENIX_VERSION,
+              );
+            },
             selectLauncherDistribution: function (distribution) {
               return DiscordIPC_1.DiscordIPC.renderer.invoke(
                 DiscordIPC_1.IPCEvents.APP_SELECT_LAUNCHER_DISTRIBUTION,
@@ -5166,6 +5171,7 @@ PacketSendRate=${config.packetSendRate}\r
           (IPCEvents1.APP_UPDATE_PHOENIX = "DISCORD_APP_UPDATE_PHOENIX"),
           (IPCEvents1.APP_BEGIN_DISTRIBUTION_SWITCH = "DISCORD_APP_BEGIN_DISTRIBUTION_SWITCH"),
           (IPCEvents1.APP_FINISH_DISTRIBUTION_SWITCH = "DISCORD_APP_FINISH_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_GET_PHOENIX_VERSION = "DISCORD_APP_GET_PHOENIX_VERSION"),
           (IPCEvents1.APP_IS_PHOENIX_INSTALLED = "DISCORD_APP_IS_PHOENIX_INSTALLED"),
           (IPCEvents1.APP_SELECT_LAUNCHER_DISTRIBUTION =
             "DISCORD_APP_SELECT_LAUNCHER_DISTRIBUTION"),
@@ -56109,7 +56115,7 @@ ${SUCCESS}
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "a14a5fa1-78b1-5348-b3e2-a59ab18cfcb8"));
+      (e._sentryDebugIds[n] = "33fcec70-f346-533d-acc6-3bd079c1ae10"));
   } catch (e) {}
 })();
-//# debugId=a14a5fa1-78b1-5348-b3e2-a59ab18cfcb8
+//# debugId=33fcec70-f346-533d-acc6-3bd079c1ae10

@@ -1092,6 +1092,15 @@
             async () => finishDistributionSwitch(),
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
+            DiscordIPC_1.IPCEvents.APP_GET_PHOENIX_VERSION,
+            () => {
+              let root = injectedUpdater?.getUpdater()?.rootPath;
+              return null == root
+                ? Promise.resolve(null)
+                : (0, distributionSwitch_1.launcherPhoenixVersion)(root);
+            },
+          ),
+          DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_IS_PHOENIX_INSTALLED,
             async () => isPhoenixInstalled(),
           ),
@@ -8003,6 +8012,7 @@
           (IPCEvents1.APP_UPDATE_PHOENIX = "DISCORD_APP_UPDATE_PHOENIX"),
           (IPCEvents1.APP_BEGIN_DISTRIBUTION_SWITCH = "DISCORD_APP_BEGIN_DISTRIBUTION_SWITCH"),
           (IPCEvents1.APP_FINISH_DISTRIBUTION_SWITCH = "DISCORD_APP_FINISH_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_GET_PHOENIX_VERSION = "DISCORD_APP_GET_PHOENIX_VERSION"),
           (IPCEvents1.APP_IS_PHOENIX_INSTALLED = "DISCORD_APP_IS_PHOENIX_INSTALLED"),
           (IPCEvents1.APP_SELECT_LAUNCHER_DISTRIBUTION =
             "DISCORD_APP_SELECT_LAUNCHER_DISTRIBUTION"),
@@ -21037,7 +21047,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "75d4dbb4-5682-5737-8b78-958889ec4afb"));
+      (e._sentryDebugIds[n] = "ad434e4b-84ce-5e94-b772-e1c475161462"));
   } catch (e) {}
 })();
-//# debugId=75d4dbb4-5682-5737-8b78-958889ec4afb
+//# debugId=ad434e4b-84ce-5e94-b772-e1c475161462

@@ -322,6 +322,7 @@
           (IPCEvents1.APP_UPDATE_PHOENIX = "DISCORD_APP_UPDATE_PHOENIX"),
           (IPCEvents1.APP_BEGIN_DISTRIBUTION_SWITCH = "DISCORD_APP_BEGIN_DISTRIBUTION_SWITCH"),
           (IPCEvents1.APP_FINISH_DISTRIBUTION_SWITCH = "DISCORD_APP_FINISH_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_GET_PHOENIX_VERSION = "DISCORD_APP_GET_PHOENIX_VERSION"),
           (IPCEvents1.APP_IS_PHOENIX_INSTALLED = "DISCORD_APP_IS_PHOENIX_INSTALLED"),
           (IPCEvents1.APP_SELECT_LAUNCHER_DISTRIBUTION =
             "DISCORD_APP_SELECT_LAUNCHER_DISTRIBUTION"),
@@ -576,7 +577,7 @@
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "ef51ee89-0747-56c4-abd9-c66ca42a5e43"));
+      (e._sentryDebugIds[n] = "f7c38f53-6b7c-575c-9de8-d5b2a18ad89e"));
   } catch (e) {}
 })();
-//# debugId=ef51ee89-0747-56c4-abd9-c66ca42a5e43
+//# debugId=f7c38f53-6b7c-575c-9de8-d5b2a18ad89e

@@ -183,8 +183,9 @@
         }
         async function start() {
           let options = await DiscordIPC_1.DiscordIPC.renderer.invoke(
-            DiscordIPC_1.IPCEvents.FRAME_VIEW_SHELL_READY,
-          );
+              DiscordIPC_1.IPCEvents.FRAME_VIEW_SHELL_READY,
+            ),
+            owner = window.opener;
           for (let element of ((window.opener = null),
           (window.name = ""),
           [document.documentElement, document.body]))
@@ -196,16 +197,26 @@
               background: "transparent",
             });
           document.body.replaceChildren();
-          let element = document.createElement("iframe");
-          Object.assign(element.style, {
-            position: "absolute",
-            left: "0",
-            top: "0",
-            width: "100%",
-            height: "100%",
-            border: "0",
-            display: "block",
+          let element = document.createElement("iframe"),
+            frameOrigin = new URL(options.src).origin;
+          window.addEventListener("message", (event) => {
+            event.isTrusted &&
+              null != owner &&
+              event.source === owner &&
+              event.origin === window.location.origin &&
+              1 === event.ports.length &&
+              event.data?.targetOrigin === frameOrigin &&
+              element.contentWindow?.postMessage(event.data.message, frameOrigin, [event.ports[0]]);
           }),
+            Object.assign(element.style, {
+              position: "absolute",
+              left: "0",
+              top: "0",
+              width: "100%",
+              height: "100%",
+              border: "0",
+              display: "block",
+            }),
             element.setAttribute("sandbox", options.sandbox),
             element.setAttribute("allow", options.allow),
             (element.referrerPolicy = options.referrerPolicy),
@@ -311,6 +322,7 @@
           (IPCEvents1.APP_UPDATE_PHOENIX = "DISCORD_APP_UPDATE_PHOENIX"),
           (IPCEvents1.APP_BEGIN_DISTRIBUTION_SWITCH = "DISCORD_APP_BEGIN_DISTRIBUTION_SWITCH"),
           (IPCEvents1.APP_FINISH_DISTRIBUTION_SWITCH = "DISCORD_APP_FINISH_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_GET_PHOENIX_VERSION = "DISCORD_APP_GET_PHOENIX_VERSION"),
           (IPCEvents1.APP_IS_PHOENIX_INSTALLED = "DISCORD_APP_IS_PHOENIX_INSTALLED"),
           (IPCEvents1.APP_SELECT_LAUNCHER_DISTRIBUTION =
             "DISCORD_APP_SELECT_LAUNCHER_DISTRIBUTION"),
@@ -565,7 +577,7 @@
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "9bf8a6de-0842-50b9-8274-25cf6a7f8be8"));
+      (e._sentryDebugIds[n] = "f7c38f53-6b7c-575c-9de8-d5b2a18ad89e"));
   } catch (e) {}
 })();
-//# debugId=9bf8a6de-0842-50b9-8274-25cf6a7f8be8
+//# debugId=f7c38f53-6b7c-575c-9de8-d5b2a18ad89e

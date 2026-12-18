@@ -569,10 +569,11 @@
                 DiscordIPC_1.IPCEvents.APP_UPDATE_PHOENIX,
               );
             },
-            beginDistributionSwitch: function (distribution) {
+            beginDistributionSwitch: function (distribution, options) {
               return DiscordIPC_1.DiscordIPC.renderer.invoke(
                 DiscordIPC_1.IPCEvents.APP_BEGIN_DISTRIBUTION_SWITCH,
                 distribution,
+                options,
               );
             },
             finishDistributionSwitch: function () {
@@ -583,6 +584,11 @@
             isPhoenixInstalled: function () {
               return DiscordIPC_1.DiscordIPC.renderer.invoke(
                 DiscordIPC_1.IPCEvents.APP_IS_PHOENIX_INSTALLED,
+              );
+            },
+            getPhoenixVersion: function () {
+              return DiscordIPC_1.DiscordIPC.renderer.invoke(
+                DiscordIPC_1.IPCEvents.APP_GET_PHOENIX_VERSION,
               );
             },
             selectLauncherDistribution: function (distribution) {
@@ -717,6 +723,9 @@
               metadata,
             );
           }),
+          (exports.writeTempClip = writeTempClip),
+          (exports.readTempClip = readTempClip),
+          (exports.deleteTempClip = deleteTempClip),
           (exports.getClipProtocolURLFromPath = function (filepath) {
             let clipURL = new URL((0, node_url_1.pathToFileURL)(filepath).toString());
             return (
@@ -726,12 +735,44 @@
           }),
           (exports.debugListStashedClipDeciderSessions = debugListStashedClipDeciderSessions),
           (exports.debugReadStashedClipDeciderData = debugReadStashedClipDeciderData);
-        let node_fs_1 = __importDefault(__webpack_require__(3024)),
+        let node_crypto_1 = __webpack_require__(7598),
+          node_fs_1 = __importDefault(__webpack_require__(3024)),
           node_url_1 = __webpack_require__(3136),
           path_1 = __importDefault(__webpack_require__(6928)),
           constants_1 = __webpack_require__(5544),
           DiscordIPC_1 = __webpack_require__(7694),
           paths_1 = __webpack_require__(9210);
+        async function writeTempClip(data) {
+          let directory = await getTempClipsDirectory();
+          await node_fs_1.default.promises.mkdir(directory, { recursive: !0 });
+          let filepath = path_1.default.join(directory, `${(0, node_crypto_1.randomUUID)()}.mp4`);
+          try {
+            await node_fs_1.default.promises.writeFile(filepath, data, { flag: "wx" });
+          } catch (e) {
+            throw (await node_fs_1.default.promises.rm(filepath, { force: !0 }), e);
+          }
+          return filepath;
+        }
+        async function readTempClip(filepath) {
+          return node_fs_1.default.promises.readFile(await resolveTempClipPath(filepath));
+        }
+        async function deleteTempClip(filepath) {
+          await node_fs_1.default.promises.rm(await resolveTempClipPath(filepath), { force: !0 });
+        }
+        async function getTempClipsDirectory() {
+          return path_1.default.join(await (0, paths_1.getPath)("temp"), "Discord Clips");
+        }
+        async function resolveTempClipPath(filepath) {
+          let directory = await getTempClipsDirectory(),
+            relative = path_1.default.relative(directory, path_1.default.resolve(filepath));
+          if (
+            "" === relative ||
+            relative !== path_1.default.basename(relative) ||
+            ".mp4" !== path_1.default.extname(relative)
+          )
+            throw Error("Not a temp clip path");
+          return path_1.default.join(directory, relative);
+        }
         async function debugListStashedClipDeciderSessions() {
           let entries,
             desktop = await (0, paths_1.getPath)("desktop"),
@@ -1851,6 +1892,7 @@
             return mod && mod.__esModule ? mod : { default: mod };
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
+          (exports.supportsShimPort = void 0),
           (exports.create = function (key, options) {
             return DiscordIPC_1.DiscordIPC.renderer.invoke(
               DiscordIPC_1.IPCEvents.FRAME_VIEW_CREATE,
@@ -1981,12 +2023,13 @@
           EXIT = "exit",
           UNDER = "under",
           events = new events_1.default();
-        DiscordIPC_1.DiscordIPC.renderer.on(
-          DiscordIPC_1.IPCEvents.FRAME_VIEW_MESSAGE,
-          (_, key, message, origin) => {
-            events.emit(MESSAGE, key, message, origin);
-          },
-        ),
+        (exports.supportsShimPort = !0),
+          DiscordIPC_1.DiscordIPC.renderer.on(
+            DiscordIPC_1.IPCEvents.FRAME_VIEW_MESSAGE,
+            (_, key, message, origin) => {
+              events.emit(MESSAGE, key, message, origin);
+            },
+          ),
           DiscordIPC_1.DiscordIPC.renderer.on(DiscordIPC_1.IPCEvents.FRAME_VIEW_LOAD, (_, key) => {
             events.emit(LOAD, key);
           }),
@@ -5128,6 +5171,7 @@ PacketSendRate=${config.packetSendRate}\r
           (IPCEvents1.APP_UPDATE_PHOENIX = "DISCORD_APP_UPDATE_PHOENIX"),
           (IPCEvents1.APP_BEGIN_DISTRIBUTION_SWITCH = "DISCORD_APP_BEGIN_DISTRIBUTION_SWITCH"),
           (IPCEvents1.APP_FINISH_DISTRIBUTION_SWITCH = "DISCORD_APP_FINISH_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_GET_PHOENIX_VERSION = "DISCORD_APP_GET_PHOENIX_VERSION"),
           (IPCEvents1.APP_IS_PHOENIX_INSTALLED = "DISCORD_APP_IS_PHOENIX_INSTALLED"),
           (IPCEvents1.APP_SELECT_LAUNCHER_DISTRIBUTION =
             "DISCORD_APP_SELECT_LAUNCHER_DISTRIBUTION"),
@@ -56071,7 +56115,7 @@ ${SUCCESS}
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "e3dc5c61-7bed-5479-8597-be3887dd05ff"));
+      (e._sentryDebugIds[n] = "33fcec70-f346-533d-acc6-3bd079c1ae10"));
   } catch (e) {}
 })();
-//# debugId=e3dc5c61-7bed-5479-8597-be3887dd05ff
+//# debugId=33fcec70-f346-533d-acc6-3bd079c1ae10

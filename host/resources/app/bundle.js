@@ -5490,14 +5490,15 @@ ${err?.stack}`),
           constructor(options) {
             this._options = options;
           }
-          async begin(distribution) {
+          async begin(distribution, options = {}) {
             for (; "selecting" === this._state && null != this._selection; ) await this._selection;
             if ("idle" !== this._state) return "busy";
             if ("phoenix" !== distribution) return "unavailable";
             this._state = "starting";
             let { rootPath } = this._options;
             try {
-              let installed = await this._holdInstalledPhoenix();
+              let previousRetry,
+                installed = await this._holdInstalledPhoenix();
               if (null == installed)
                 return (
                   console.warn("distributionSwitch: Phoenix is not installed"),
@@ -5517,17 +5518,21 @@ ${err?.stack}`),
                 rootPath,
                 "phoenix",
               );
-              this._options.flushStorage();
               try {
-                null != target.macOSBundle
-                  ? await this._openMacOS(target.macOSBundle, build)
-                  : await this._spawn(target);
+                !0 === options.retry &&
+                  (previousRetry = await (0, launcherSettings_1.requestPhoenixRetry)(rootPath)),
+                  this._options.flushStorage(),
+                  null != target.macOSBundle
+                    ? await this._openMacOS(target.macOSBundle, build)
+                    : await this._spawn(target);
               } catch (e) {
                 try {
-                  await (0, launcherSettings_1.restoreLauncherDistribution)(
-                    rootPath,
-                    previousDistribution,
-                  );
+                  void 0 !== previousRetry &&
+                    (await (0, launcherSettings_1.restorePhoenixRetry)(rootPath, previousRetry)),
+                    await (0, launcherSettings_1.restoreLauncherDistribution)(
+                      rootPath,
+                      previousDistribution,
+                    );
                 } catch (error) {
                   console.error(
                     "distributionSwitch: could not restore the launcher settings",
@@ -5538,7 +5543,7 @@ ${err?.stack}`),
               }
               return (
                 console.log(
-                  `distributionSwitch: started Phoenix ${version.join(".")} ${target.throughLauncher ? "through the launcher" : "directly"}`,
+                  `distributionSwitch: started Phoenix ${version.join(".")} ${target.throughLauncher ? "through the launcher" : "directly"}${!0 === options.retry ? ", retrying a build that fell back" : ""}`,
                 ),
                 (this._state = "started"),
                 (this._timer = setTimeout(() => {
@@ -5558,9 +5563,11 @@ ${err?.stack}`),
           selectForNextLaunch(distribution) {
             return "idle" !== this._state
               ? Promise.resolve("busy")
-              : ((this._state = "selecting"),
-                (this._selection = this._select(distribution)),
-                this._selection);
+              : (0, launcherSettings_1.isLauncherDistribution)(distribution)
+                ? ((this._state = "selecting"),
+                  (this._selection = this._select(distribution)),
+                  this._selection)
+                : Promise.resolve("unavailable");
           }
           async _select(distribution) {
             let { rootPath } = this._options,
@@ -5793,25 +5800,51 @@ ${err?.stack}`),
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
           (exports.UnreadableLauncherSettingsError =
+            exports.PHOENIX_RETRY_KEY =
             exports.LAUNCHER_SETTINGS_MAX_BYTES =
             exports.LAUNCHER_SETTINGS_FILE =
               void 0),
+          (exports.isLauncherDistribution = isLauncherDistribution),
           (exports.rootString = rootString),
           (exports.launcherDistribution = function (text) {
             return "phoenix" === rootString(text, DISTRIBUTION_KEY) ? "phoenix" : "app";
           }),
-          (exports.withDistributionLine = withDistributionLine),
+          (exports.withDistributionLine = function (text, line) {
+            return withRootLine(text, DISTRIBUTION_KEY, line);
+          }),
+          (exports.withRootLine = withRootLine),
           (exports.readLauncherSettings = readLauncherSettings),
           (exports.selectLauncherDistribution = function (rootPath, distribution) {
-            return updateDistributionLine(rootPath, `${DISTRIBUTION_KEY} = "${distribution}"`);
+            return updateRootLine(
+              rootPath,
+              DISTRIBUTION_KEY,
+              (function (distribution) {
+                if (!isLauncherDistribution(distribution))
+                  throw Error("Invalid launcher distribution");
+                return `${DISTRIBUTION_KEY} = "${distribution}"`;
+              })(distribution),
+            );
           }),
-          (exports.restoreLauncherDistribution = restoreLauncherDistribution);
+          (exports.restoreLauncherDistribution = restoreLauncherDistribution),
+          (exports.requestPhoenixRetry = function (rootPath) {
+            return updateRootLine(rootPath, exports.PHOENIX_RETRY_KEY, PHOENIX_RETRY_LINE);
+          }),
+          (exports.restorePhoenixRetry = restorePhoenixRetry);
         let crypto_1 = __importDefault(__webpack_require__(76982)),
           fs_1 = __importDefault(__webpack_require__(79896)),
-          path_1 = __importDefault(__webpack_require__(16928));
+          path_1 = __importDefault(__webpack_require__(16928)),
+          LAUNCHER_DISTRIBUTIONS = ["app", "phoenix"];
+        function isLauncherDistribution(value) {
+          return (
+            "string" == typeof value &&
+            LAUNCHER_DISTRIBUTIONS.some((distribution) => distribution === value)
+          );
+        }
         (exports.LAUNCHER_SETTINGS_FILE = "launcher_settings.toml"),
           (exports.LAUNCHER_SETTINGS_MAX_BYTES = 4096);
-        let DISTRIBUTION_KEY = "distribution",
+        let DISTRIBUTION_KEY = "distribution";
+        exports.PHOENIX_RETRY_KEY = "phoenix_retry";
+        let PHOENIX_RETRY_LINE = `${exports.PHOENIX_RETRY_KEY} = "requested"`,
           KEY = /^[a-z][a-z0-9_]*$/,
           I64_MIN = -(BigInt(2) ** BigInt(63)),
           I64_MAX = BigInt(2) ** BigInt(63) - BigInt(1);
@@ -5905,7 +5938,9 @@ ${err?.stack}`),
             return null;
           }
         }
-        function withDistributionLine(text, line) {
+        function withRootLine(text, key, line) {
+          if (null != line && /[\r\n]/.test(line))
+            throw new UnreadableLauncherSettingsError("replacement contains a line ending");
           if (null == text || "" === text)
             return {
               text:
@@ -5915,15 +5950,15 @@ ${err?.stack}`),
                   : text,
               previous: null,
             };
-          let { lines, rootEntry: distribution } = parse(text),
+          let { lines, rootEntry: entry } = parse(text, key),
             crlf = text.includes("\r\n"),
             previous = null;
-          if (null != distribution) {
-            let current = lines[distribution];
+          if (null != entry) {
+            let current = lines[entry];
             (previous = current.endsWith("\r") ? current.slice(0, -1) : current),
               null != line
-                ? (lines[distribution] = current.endsWith("\r") ? `${line}\r` : line)
-                : lines.splice(distribution, 1);
+                ? (lines[entry] = current.endsWith("\r") ? `${line}\r` : line)
+                : lines.splice(entry, 1);
           } else null != line && lines.unshift(crlf ? `${line}\r` : line);
           let result = lines.join("\n");
           return (parse(result), { text: result, previous });
@@ -5961,16 +5996,19 @@ ${err?.stack}`),
             throw e;
           }
         }
-        async function updateDistributionLine(rootPath, line) {
+        async function updateRootLine(rootPath, key, line) {
           let current = await readLauncherSettings(rootPath),
-            { text, previous } = withDistributionLine(current, line);
+            { text, previous } = withRootLine(current, key, line);
           return (
             null != text && text !== current && (await replaceLauncherSettings(rootPath, text)),
             previous
           );
         }
         async function restoreLauncherDistribution(rootPath, previous) {
-          await updateDistributionLine(rootPath, previous);
+          await updateRootLine(rootPath, DISTRIBUTION_KEY, previous);
+        }
+        async function restorePhoenixRetry(rootPath, previous) {
+          await updateRootLine(rootPath, exports.PHOENIX_RETRY_KEY, previous);
         }
         exports.UnreadableLauncherSettingsError = UnreadableLauncherSettingsError;
       },
@@ -141516,7 +141554,7 @@ Mongoose Error Code: ${error.code}`
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "f8d9ac15-9dc2-515f-a60d-5b0820bf4732"));
+      (e._sentryDebugIds[n] = "f54772a4-ec53-5a15-a77b-9ebfb5f36b7f"));
   } catch (e) {}
 })();
-//# debugId=f8d9ac15-9dc2-515f-a60d-5b0820bf4732
+//# debugId=f54772a4-ec53-5a15-a77b-9ebfb5f36b7f

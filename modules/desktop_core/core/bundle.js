@@ -890,6 +890,7 @@
         let electron_1 = __importDefault(__webpack_require__(91288)),
           process1 = __importStar(__webpack_require__(932)),
           distributionSwitch_1 = __webpack_require__(32404),
+          launcherSettings_1 = __webpack_require__(94247),
           phoenixInstaller_1 = __webpack_require__(49559),
           phoenixOsFloor_1 = __webpack_require__(29411),
           pinnedManifest_1 = __webpack_require__(68529),
@@ -977,11 +978,11 @@
           }
           return distributionSwitch;
         }
-        async function beginDistributionSwitch(distribution) {
+        async function beginDistributionSwitch(distribution, options) {
           let distributionSwitch = getDistributionSwitch();
           return null == distributionSwitch
             ? "unavailable"
-            : distributionSwitch.begin(distribution);
+            : distributionSwitch.begin(distribution, { retry: options?.retry === !0 });
         }
         function isPhoenixInstalled() {
           return getDistributionSwitch()?.isPhoenixInstalled() ?? Promise.resolve(!1);
@@ -1084,11 +1085,20 @@
           }),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_BEGIN_DISTRIBUTION_SWITCH,
-            async (_, distribution) => beginDistributionSwitch(distribution),
+            async (_, distribution, options) => beginDistributionSwitch(distribution, options),
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_FINISH_DISTRIBUTION_SWITCH,
             async () => finishDistributionSwitch(),
+          ),
+          DiscordIPC_1.DiscordIPC.main.handle(
+            DiscordIPC_1.IPCEvents.APP_GET_PHOENIX_VERSION,
+            () => {
+              let root = injectedUpdater?.getUpdater()?.rootPath;
+              return null == root
+                ? Promise.resolve(null)
+                : (0, distributionSwitch_1.launcherPhoenixVersion)(root);
+            },
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_IS_PHOENIX_INSTALLED,
@@ -1096,7 +1106,10 @@
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_SELECT_LAUNCHER_DISTRIBUTION,
-            async (_, distribution) => selectLauncherDistribution(distribution),
+            async (_, distribution) =>
+              (0, launcherSettings_1.isLauncherDistribution)(distribution)
+                ? selectLauncherDistribution(distribution)
+                : "unavailable",
           ),
           DiscordIPC_1.DiscordIPC.main.handle(
             DiscordIPC_1.IPCEvents.APP_UPDATE_PHOENIX,
@@ -1335,6 +1348,7 @@
           (exports.DISCORD_UUID = void 0),
           (exports.registerClipsDirectory = registerClipsDirectory),
           (exports.resolveClipProtocolPath = resolveClipProtocolPath),
+          (exports.deleteLeftoverTempClips = deleteLeftoverTempClips),
           (exports.setupClipsProtocol = function () {
             electron_1.protocol.handle(constants_1.DISCORD_CLIP_PROTOCOL, async function (request) {
               let pathname = resolveClipProtocolPath(request.url);
@@ -1544,6 +1558,24 @@
               return filepath;
           }
           return null;
+        }
+        async function deleteLeftoverTempClips() {
+          try {
+            let directory = path_1.default.join(electron_1.app.getPath("temp"), "Discord Clips"),
+              entries = await promises_1.default.readdir(directory, { withFileTypes: !0 }),
+              now = Date.now();
+            await Promise.allSettled(
+              entries
+                .filter((entry) => entry.isFile() && ".mp4" === path_1.default.extname(entry.name))
+                .map(async (entry) => {
+                  let filepath = path_1.default.join(directory, entry.name);
+                  Math.abs(now - (await promises_1.default.stat(filepath)).mtimeMs) > 36e5 &&
+                    (await promises_1.default.rm(filepath, { force: !0 }));
+                }),
+            );
+          } catch (e) {
+            "ENOENT" !== e.code && clipsLogger.warn("Could not delete leftover temp clips:", e);
+          }
         }
         async function findDiscordUUIDBox(handle, fileSize) {
           let headerBuffer = Buffer.alloc(24);
@@ -2780,7 +2812,9 @@
               return await navigate(exec, doc, params.url);
             case "Page.reload":
               return (
-                await exec("Runtime.evaluate", { expression: "location.reload()" }),
+                await exec("Runtime.evaluate", {
+                  expression: "setTimeout(() => location.reload(), 30)",
+                }),
                 forgetDocument(doc),
                 {}
               );
@@ -6515,8 +6549,9 @@
               __webpack_require__(44421).injectFeaturesBackend(appFeatures.getFeatures()),
               __webpack_require__(83445),
               __webpack_require__(54266);
-            let { setupClipsProtocol } = __webpack_require__(87495);
+            let { setupClipsProtocol, deleteLeftoverTempClips } = __webpack_require__(87495);
             setupClipsProtocol(),
+              deleteLeftoverTempClips(),
               __webpack_require__(87375),
               __webpack_require__(57559).injectGpuSettingsBackend(GPUSettings),
               __webpack_require__(1188).injectUpdater(updater),
@@ -7028,7 +7063,8 @@
             test: void 0,
             networkDebugLog: process.env.DISCORD_NETWORK_DEBUG_LOG,
           },
-          webAppLoaded = !1;
+          webAppLoaded = !1,
+          webAppLoadTimeoutScheduled = !1;
         function getSanitizedPath(path) {
           return new url_1.default.URL(path, exports.WEBAPP_ENDPOINT).pathname;
         }
@@ -7212,12 +7248,15 @@
             bootstrapModules_1.analytics?.getDesktopTTI?.().trackMainWindowLoadStart(),
             (lastPageLoadFailed = !1),
             mainWindow?.loadURL(URL_TO_LOAD),
-            setTimeout(() => {
-              if (!webAppLoaded && 0.05 > Math.random()) {
-                let sentry = crashReporterSetup_1.crashReporterSetup.getGlobalSentry();
-                null != sentry && sentry.captureMessage("WebApp timed out loading (timeout=60s)");
-              }
-            }, 6e4);
+            webAppLoadTimeoutScheduled ||
+              ((webAppLoadTimeoutScheduled = !0),
+              setTimeout(() => {
+                if (!webAppLoaded && 0.05 > Math.random()) {
+                  let sentry = crashReporterSetup_1.crashReporterSetup.getGlobalSentry();
+                  null != sentry &&
+                    sentry.captureMessage("WebApp failed to load within 60s of launch");
+                }
+              }, 6e4));
         }
         let DEFAULT_BACKGROUND_COLOR = "#2f3136",
           BACKGROUND_COLOR_KEY = "BACKGROUND_COLOR";
@@ -7973,6 +8012,7 @@
           (IPCEvents1.APP_UPDATE_PHOENIX = "DISCORD_APP_UPDATE_PHOENIX"),
           (IPCEvents1.APP_BEGIN_DISTRIBUTION_SWITCH = "DISCORD_APP_BEGIN_DISTRIBUTION_SWITCH"),
           (IPCEvents1.APP_FINISH_DISTRIBUTION_SWITCH = "DISCORD_APP_FINISH_DISTRIBUTION_SWITCH"),
+          (IPCEvents1.APP_GET_PHOENIX_VERSION = "DISCORD_APP_GET_PHOENIX_VERSION"),
           (IPCEvents1.APP_IS_PHOENIX_INSTALLED = "DISCORD_APP_IS_PHOENIX_INSTALLED"),
           (IPCEvents1.APP_SELECT_LAUNCHER_DISTRIBUTION =
             "DISCORD_APP_SELECT_LAUNCHER_DISTRIBUTION"),
@@ -11069,14 +11109,15 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           constructor(options) {
             this._options = options;
           }
-          async begin(distribution) {
+          async begin(distribution, options = {}) {
             for (; "selecting" === this._state && null != this._selection; ) await this._selection;
             if ("idle" !== this._state) return "busy";
             if ("phoenix" !== distribution) return "unavailable";
             this._state = "starting";
             let { rootPath } = this._options;
             try {
-              let installed = await this._holdInstalledPhoenix();
+              let previousRetry,
+                installed = await this._holdInstalledPhoenix();
               if (null == installed)
                 return (
                   console.warn("distributionSwitch: Phoenix is not installed"),
@@ -11096,17 +11137,21 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
                 rootPath,
                 "phoenix",
               );
-              this._options.flushStorage();
               try {
-                null != target.macOSBundle
-                  ? await this._openMacOS(target.macOSBundle, build)
-                  : await this._spawn(target);
+                !0 === options.retry &&
+                  (previousRetry = await (0, launcherSettings_1.requestPhoenixRetry)(rootPath)),
+                  this._options.flushStorage(),
+                  null != target.macOSBundle
+                    ? await this._openMacOS(target.macOSBundle, build)
+                    : await this._spawn(target);
               } catch (e) {
                 try {
-                  await (0, launcherSettings_1.restoreLauncherDistribution)(
-                    rootPath,
-                    previousDistribution,
-                  );
+                  void 0 !== previousRetry &&
+                    (await (0, launcherSettings_1.restorePhoenixRetry)(rootPath, previousRetry)),
+                    await (0, launcherSettings_1.restoreLauncherDistribution)(
+                      rootPath,
+                      previousDistribution,
+                    );
                 } catch (error) {
                   console.error(
                     "distributionSwitch: could not restore the launcher settings",
@@ -11117,7 +11162,7 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
               }
               return (
                 console.log(
-                  `distributionSwitch: started Phoenix ${version.join(".")} ${target.throughLauncher ? "through the launcher" : "directly"}`,
+                  `distributionSwitch: started Phoenix ${version.join(".")} ${target.throughLauncher ? "through the launcher" : "directly"}${!0 === options.retry ? ", retrying a build that fell back" : ""}`,
                 ),
                 (this._state = "started"),
                 (this._timer = setTimeout(() => {
@@ -11137,9 +11182,11 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           selectForNextLaunch(distribution) {
             return "idle" !== this._state
               ? Promise.resolve("busy")
-              : ((this._state = "selecting"),
-                (this._selection = this._select(distribution)),
-                this._selection);
+              : (0, launcherSettings_1.isLauncherDistribution)(distribution)
+                ? ((this._state = "selecting"),
+                  (this._selection = this._select(distribution)),
+                  this._selection)
+                : Promise.resolve("unavailable");
           }
           async _select(distribution) {
             let { rootPath } = this._options,
@@ -11372,25 +11419,51 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
           };
         Object.defineProperty(exports, "__esModule", { value: !0 }),
           (exports.UnreadableLauncherSettingsError =
+            exports.PHOENIX_RETRY_KEY =
             exports.LAUNCHER_SETTINGS_MAX_BYTES =
             exports.LAUNCHER_SETTINGS_FILE =
               void 0),
+          (exports.isLauncherDistribution = isLauncherDistribution),
           (exports.rootString = rootString),
           (exports.launcherDistribution = function (text) {
             return "phoenix" === rootString(text, DISTRIBUTION_KEY) ? "phoenix" : "app";
           }),
-          (exports.withDistributionLine = withDistributionLine),
+          (exports.withDistributionLine = function (text, line) {
+            return withRootLine(text, DISTRIBUTION_KEY, line);
+          }),
+          (exports.withRootLine = withRootLine),
           (exports.readLauncherSettings = readLauncherSettings),
           (exports.selectLauncherDistribution = function (rootPath, distribution) {
-            return updateDistributionLine(rootPath, `${DISTRIBUTION_KEY} = "${distribution}"`);
+            return updateRootLine(
+              rootPath,
+              DISTRIBUTION_KEY,
+              (function (distribution) {
+                if (!isLauncherDistribution(distribution))
+                  throw Error("Invalid launcher distribution");
+                return `${DISTRIBUTION_KEY} = "${distribution}"`;
+              })(distribution),
+            );
           }),
-          (exports.restoreLauncherDistribution = restoreLauncherDistribution);
+          (exports.restoreLauncherDistribution = restoreLauncherDistribution),
+          (exports.requestPhoenixRetry = function (rootPath) {
+            return updateRootLine(rootPath, exports.PHOENIX_RETRY_KEY, PHOENIX_RETRY_LINE);
+          }),
+          (exports.restorePhoenixRetry = restorePhoenixRetry);
         let crypto_1 = __importDefault(__webpack_require__(76982)),
           fs_1 = __importDefault(__webpack_require__(79896)),
-          path_1 = __importDefault(__webpack_require__(16928));
+          path_1 = __importDefault(__webpack_require__(16928)),
+          LAUNCHER_DISTRIBUTIONS = ["app", "phoenix"];
+        function isLauncherDistribution(value) {
+          return (
+            "string" == typeof value &&
+            LAUNCHER_DISTRIBUTIONS.some((distribution) => distribution === value)
+          );
+        }
         (exports.LAUNCHER_SETTINGS_FILE = "launcher_settings.toml"),
           (exports.LAUNCHER_SETTINGS_MAX_BYTES = 4096);
-        let DISTRIBUTION_KEY = "distribution",
+        let DISTRIBUTION_KEY = "distribution";
+        exports.PHOENIX_RETRY_KEY = "phoenix_retry";
+        let PHOENIX_RETRY_LINE = `${exports.PHOENIX_RETRY_KEY} = "requested"`,
           KEY = /^[a-z][a-z0-9_]*$/,
           I64_MIN = -(BigInt(2) ** BigInt(63)),
           I64_MAX = BigInt(2) ** BigInt(63) - BigInt(1);
@@ -11484,7 +11557,9 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             return null;
           }
         }
-        function withDistributionLine(text, line) {
+        function withRootLine(text, key, line) {
+          if (null != line && /[\r\n]/.test(line))
+            throw new UnreadableLauncherSettingsError("replacement contains a line ending");
           if (null == text || "" === text)
             return {
               text:
@@ -11494,15 +11569,15 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
                   : text,
               previous: null,
             };
-          let { lines, rootEntry: distribution } = parse(text),
+          let { lines, rootEntry: entry } = parse(text, key),
             crlf = text.includes("\r\n"),
             previous = null;
-          if (null != distribution) {
-            let current = lines[distribution];
+          if (null != entry) {
+            let current = lines[entry];
             (previous = current.endsWith("\r") ? current.slice(0, -1) : current),
               null != line
-                ? (lines[distribution] = current.endsWith("\r") ? `${line}\r` : line)
-                : lines.splice(distribution, 1);
+                ? (lines[entry] = current.endsWith("\r") ? `${line}\r` : line)
+                : lines.splice(entry, 1);
           } else null != line && lines.unshift(crlf ? `${line}\r` : line);
           let result = lines.join("\n");
           return (parse(result), { text: result, previous });
@@ -11540,16 +11615,19 @@ MCowBQYDK2VwAyEAIoaTnSgNjloxqzHKGBXIp0F7JX3AaZKZCocqMBpSi/A=
             throw e;
           }
         }
-        async function updateDistributionLine(rootPath, line) {
+        async function updateRootLine(rootPath, key, line) {
           let current = await readLauncherSettings(rootPath),
-            { text, previous } = withDistributionLine(current, line);
+            { text, previous } = withRootLine(current, key, line);
           return (
             null != text && text !== current && (await replaceLauncherSettings(rootPath, text)),
             previous
           );
         }
         async function restoreLauncherDistribution(rootPath, previous) {
-          await updateDistributionLine(rootPath, previous);
+          await updateRootLine(rootPath, DISTRIBUTION_KEY, previous);
+        }
+        async function restorePhoenixRetry(rootPath, previous) {
+          await updateRootLine(rootPath, exports.PHOENIX_RETRY_KEY, previous);
         }
         exports.UnreadableLauncherSettingsError = UnreadableLauncherSettingsError;
       },
@@ -20969,7 +21047,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "04b88043-10ed-571e-b309-6d23db9b106c"));
+      (e._sentryDebugIds[n] = "ad434e4b-84ce-5e94-b772-e1c475161462"));
   } catch (e) {}
 })();
-//# debugId=04b88043-10ed-571e-b309-6d23db9b106c
+//# debugId=ad434e4b-84ce-5e94-b772-e1c475161462

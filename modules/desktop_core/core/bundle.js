@@ -3184,6 +3184,7 @@
                 ? Promise.reject(Error("FRAME_DEBUGGER_NOT_ATTACHED"))
                 : sendRootCommand(current.webContents.debugger, method, params);
             (current.pageTargetId = (await root("Target.getTargetInfo")).targetInfo.targetId),
+              sharedDebugger && (await root("Target.setDiscoverTargets", { discover: !1 })),
               await root("Target.setDiscoverTargets", {
                 discover: !0,
                 filter: [{ type: "iframe" }],
@@ -21047,7 +21048,7 @@ launch_with_retries "$@"`),
       n = new e.Error().stack;
     n &&
       ((e._sentryDebugIds = e._sentryDebugIds || {}),
-      (e._sentryDebugIds[n] = "ad434e4b-84ce-5e94-b772-e1c475161462"));
+      (e._sentryDebugIds[n] = "980a73a9-5151-554e-89d4-a5126d21df6c"));
   } catch (e) {}
 })();
-//# debugId=ad434e4b-84ce-5e94-b772-e1c475161462
+//# debugId=980a73a9-5151-554e-89d4-a5126d21df6c
